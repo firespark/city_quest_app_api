@@ -103,7 +103,7 @@ class GamesController extends ApiController
     public function checkAnswer(Request $request, $quest_id)
     {
         $quest_answer = $request->get('quest_answer');
-
+        $task_number = $request->get('answer_number') - 1;
         if ($quest_answer) {
 
             $user_id = User::autoriseUserByToken($request);
@@ -123,7 +123,7 @@ class GamesController extends ApiController
 
                         $answerData = $sight->checkAnswer($quest_answer, $request->get('answer_number'));
 
-                        if (!$answerData['errors']) {
+                        if (!$answerData['errors'] && $game->status == $task_number) {
                             $game->updateStatus();
                             $game->hint = 0;
                         }
@@ -299,7 +299,7 @@ class GamesController extends ApiController
                         $game->finished = 1;
                     }
                     $game->skips_number--;
-
+                    
 
                     if ($game->save() && $gameItem->save()) {
                         $data = $game->getData($quest_id, $user_id);
@@ -434,6 +434,9 @@ class GamesController extends ApiController
                     $game->hints_number += 3;
                 } elseif ($type === 'skips') {
                     $game->skips_number += 3;
+                } elseif ($type === 'complete') {
+                    $game->skips_number += $game->step_total * 2;
+                    $game->hints_number += $game->step_total * 2;
                 } else {
                     $this->response->setStatus(400);
                     $this->response->setError('Неверный тип товара');

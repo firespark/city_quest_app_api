@@ -42,39 +42,40 @@ class Task extends Model
         if($status == 2) {
             $data['show_hint'] = false;
             $data['show_skip'] = false;
-                
+        }
+
+        if ($game->hints_number < 1) {
+            $data['show_hint'] = false;
+        }
+        if ($game->skips_number < 1) {
+            $data['show_skip'] = false;
         }
 
         if($gameItem) {
-
             
-            if( ($gameItem->hint1 && ($status == 0)) || ($game->hints_number < 1)) {
+            if ($gameItem->hint1 && $status == 0) {
                 $data['show_hint'] = false;
                 $hint1 = static::getTask($sight_id, 3);
                 if(isset($hint1['tasks'][0])) {
                     $data['sight_hint1'] = $hint1['tasks'][0];
                 }
-                
-
             }
-            if( ($gameItem->hint2 && ($status == 1)) || ($game->hints_number < 1)) {
+            
+            if ($gameItem->hint2 && $status == 1) {
                 $data['show_hint'] = false;
                 $hint2 = static::getTask($sight_id, 4);
                 if(isset($hint2['tasks'][0])) {
                     $data['sight_hint2'] = $hint2['tasks'][0];
                 }
             }
-            if(($gameItem->skip1 && ($status == 0)) || ($game->skips_number < 1)) {
+
+            if ($gameItem->skip1 && $status == 0) {
                 $data['show_skip'] = false;
-                
             }
-            if(($gameItem->skip2 && ($status == 1)) || ($game->skips_number < 1)) {
+            if ($gameItem->skip2 && $status == 1) {
                 $data['show_skip'] = false;
-                
             }
         }
-
-
 
         return $data;
     }

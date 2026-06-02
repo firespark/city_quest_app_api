@@ -41,9 +41,9 @@ class Game extends Model
         $game = static::where('user_id', $user_id)->where('quest_id', $quest_id)->first();
 
         $quest = Quest::select(
-            'title', 
-            'city_id', 
-            'skips_number', 
+            'title',
+            'city_id',
+            'skips_number',
             'hints_number',
             'finish'
         )->where('id', $quest_id)->first();
@@ -55,17 +55,15 @@ class Game extends Model
         $data['quest_city'] = $quest->getCityTitle();
         $data['levels'] = $levels;
 
-            
-        if(!empty($game))
-        {
+
+        if (!empty($game)) {
 
             $step = ($level && $level < $game->step) ? $level : $game->step;
             $status = ($level && $level < $game->step) ? 2 : $game->status;
 
-            if($game->finished == 1) {
+            if ($game->finished == 1) {
                 $is_finished = true;
-            }
-            else {
+            } else {
                 $is_finished = static::is_finish($quest_id, $step, $status);
             }
 
@@ -77,7 +75,7 @@ class Game extends Model
 
             $max_step = $sight->getMaxStep($quest_id);
 
-            if($is_finished && $step == $max_step) {
+            if ($is_finished && $step == $max_step) {
                 $data['step'] = $step;
                 $data['step_total'] = $game->step;
                 $data['status'] = $status;
@@ -107,11 +105,10 @@ class Game extends Model
                 $data['finish_content'] = static::getPs($quest->finish);
 
                 $data['is_level'] = 0;
-            }
-            else {
+            } else {
 
-                
-                
+
+
                 $gameItem = Gameitem::where('game_id', $game->id)->where('step', $step)->first();
 
                 $sightData = $sight->makeSightData($status, $game->mode_id);
@@ -141,10 +138,10 @@ class Game extends Model
                 $data['inputs1'] = $sightData['inputs1'];
                 $data['inputs2'] = $sightData['inputs2'];
 
-                       
+
                 $data['sight_hint1'] = $hintsData['sight_hint1'];
                 $data['sight_hint2'] = $hintsData['sight_hint2'];
-                $data['show_hint'] = $hintsData['show_hint'];
+                $data['show_hint'] = ($game->hints_number < 1) ? false : $hintsData['show_hint'];
                 $data['show_skip'] = ($game->skips_number < 1) ? false : $hintsData['show_skip'];
 
                 $data['task1'] = $tasksData['task1'];
@@ -154,9 +151,8 @@ class Game extends Model
 
                 $data['is_level'] = ($level && $level < $game->step) ? 1 : 0;
             }
-                
-        }
-        else {
+
+        } else {
             $data['step'] = 0;
             $data['step_totlal'] = 0;
             $data['status'] = 0;
@@ -186,15 +182,15 @@ class Game extends Model
 
             $data['is_level'] = 0;
         }
-        
+
         return $data;
     }
 
-    
+
 
     public function updateStatus()
     {
-        
+
         switch ($this->status) {
             case 0:
                 $this->status = 1;
@@ -211,17 +207,18 @@ class Game extends Model
                 $this->step++;
                 $this->save();
                 break;
-               
+
         }
-        
-        
+
+
     }
 
     public function is_finish($quest_id, $step, $status)
     {
         $sight = new Sight;
         $max_step = $sight->getMaxStep($quest_id);
-        if ($step == $max_step && $status == 2) return true;
+        if ($step == $max_step && $status == 2)
+            return true;
 
         return;
     }
@@ -236,7 +233,7 @@ class Game extends Model
         //return $content;
 
         $arr = explode('</p>', $content);
-        
+
         return $arr;
     }
 

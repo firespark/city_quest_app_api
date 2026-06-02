@@ -40,17 +40,33 @@
                     <tbody>
                       @foreach($games as $game)
                       <tr>
-                        <th scope="row">{{$game->id}}</th>
-                        <td>{{$game->user->id}}. {{$game->user->name}} ({{$game->user->email}})</td>
-                        <td>{{$game->quest->title}}</td>
-                        <td>{{$game->step}} / {{$game->quest->sights->count()}} {{($game->finished) ? '🏁' : ''}}</td>
-                        <td>{{$statusTexts[$game->status]}}</td>
-                        <td>{{$game->skips_number}}</td>
-                        <td>{{$game->hints_number}}</td>
-                        <td>{{$modeTexts[$game->mode_id]}}</td>
-                        <td>{{$game->created_at}}</td>
-                        <td>{{$game->updated_at}}</td>
-                        <td>
+                        <th scope="row">{{ $game->id }}</th>
+    
+    {{-- Используем optional() для безопасного доступа к свойствам --}}
+    <td>
+      @if($game->user)
+        {{ $game->user->id }}. {{ $game->user->name }} ({{ $game->user->email }})
+      @else
+        <span class="text-danger">Пользователь не найден</span>
+      @endif
+    </td>
+    
+    {{-- Для квеста тоже используем optional --}}
+    <td>{{ optional($game->quest)->title ?? 'Без квеста' }}</td>
+    
+    {{-- Подсчет sights с тернарным оператором для совместимости с PHP 7 --}}
+    <td>
+      {{ $game->step }} / {{ $game->quest ? $game->quest->sights->count() : 0 }} 
+      {{ $game->finished ? '🏁' : '' }}
+    </td>
+    
+    <td>{{ $statusTexts[$game->status] ?? 'Неизвестный статус' }}</td>
+    <td>{{ $game->skips_number }}</td>
+    <td>{{ $game->hints_number }}</td>
+    <td>{{ $modeTexts[$game->mode_id] ?? 'Неизвестный режим' }}</td>
+    <td>{{ $game->created_at }}</td>
+    <td>{{ $game->updated_at }}</td>
+    <td>
 <!--                           <div class="d-flex">
                             <form method="post" action="/admin/destroy/{{$game->id}}">
                             @csrf

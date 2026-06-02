@@ -340,37 +340,43 @@ class AuthController extends ApiController
                         ->where('email', $email)->where('code', $code)->first();
                 if($unverifiedId)
                 {
-                    $user = User::select('id', 'password', 'token', 'name', 'email')
-                    ->where('token', $api_token)->first();
+                    $realUser = User::where('email', $email)->first();
 
-                    if(!$user) {
-                        $user = new User;
-                        $user->token = $api_token;
-                        $user->active = 1;
-                    }
-
-                    $user->email = $email;
-                    $user->name = substr($email, 0, strpos($email, '@'));
-                    $user->password = bcrypt($user->createToken());
-
-                    if($user->save())
-                    {
-                        
+                    if ($realUser) {
                         $this->response->toggleSuccess();
-
-                    }
-                    else
+                    } 
+                    else 
                     {
-                        $this->response->setStatus(500);
-                    }
+                        $user = User::select('id', 'password', 'token', 'name', 'email')
+                        ->where('token', $api_token)->first();
 
+                        if(!$user) {
+                            $user = new User;
+                            $user->token = $api_token;
+                            $user->active = 1;
+                        }
+
+                        $user->email = $email;
+                        $user->name = substr($email, 0, strpos($email, '@'));
+                        
+                        $user->password = bcrypt($user->createToken());
+
+                        if($user->save())
+                        {
+                            $this->response->toggleSuccess();
+                        }
+                        else
+                        {
+                            $this->response->setStatus(500);
+                        }
+                    }
                 }
                 else
                 {
                     $this->response->setError('Неправильный код');
                 }
             } 
-            catch (Exception $e) {
+            catch (\Exception $e) {
                 $this->response->setError('Произшла ошибка');
             }
         }
@@ -380,8 +386,6 @@ class AuthController extends ApiController
         }
         
         return $this->response->responseData();
-
-        
     }
 
     public function changePassword(Request $request)

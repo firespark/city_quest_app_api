@@ -314,26 +314,37 @@ class SightsController extends Controller
     private function updateTask1($validatedData, $sight)
     {
         for ($i = 0; $i <= 2; $i++) {
+            $taskText = $validatedData['task1_text'][$i] ?? null;
             $taskImage = $validatedData['task1_image'][$i] ?? null;
+            $taskId = $validatedData['task1_id'][$i] ?? null;
 
-            if ($validatedData['task1_id'][$i]) {
-                $task1 = Task::find($validatedData['task1_id'][$i]);
-                $task1->update([
-                    'text' => $validatedData['task1_text'][$i],
-                    'image' => $taskImage,
-                ]);
-            } elseif (!empty($validatedData['task1_text'][$i]) || !empty($taskImage)) {
+            if (!empty($taskId)) {
+                $task1 = Task::find($taskId);
+                if ($task1) {
+                    // Если новая ссылка на изображение и текст пустые — удаляем позицию
+                    if (empty($taskText) && empty($taskImage)) {
+                        $task1->delete();
+                    } else {
+                        // Иначе просто обновляем
+                        $task1->update([
+                            'text' => $taskText,
+                            'image' => $taskImage,
+                        ]);
+                    }
+                }
+            } elseif (!empty($taskText) || !empty($taskImage)) {
+                // Если ID нет, но данные есть — создаем новую запись
                 Task::create([
                     'quest_id' => $validatedData['quest_id'],
                     'sight_id' => $sight->id,
-                    'text' => $validatedData['task1_text'][$i],
+                    'text' => $taskText,
                     'image' => $taskImage,
                     'type' => 1,
                 ]);
             }
         }
     }
-
+    
     private function updateTask2($validatedData)
     {
         $task2 = Task::find($validatedData['task2_id']);
