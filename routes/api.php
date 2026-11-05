@@ -17,7 +17,12 @@ use Illuminate\Support\Facades\Route;
 Route::group(['namespace' => 'App\Http\Controllers\Api',], function () {
 
     Route::post('/auth/login', 'AuthController@login');
+    Route::get('/payments/status', 'PaymentsController@status');
+    Route::post('/payments/google/intent', 'PaymentsController@googleIntent');
+    Route::post('/payments/google/complete', 'PaymentsController@googleComplete');
     Route::post('/auth/loginGoogle', 'AuthController@loginGoogle');
+    Route::post('/auth/loginVk', 'SocialAuthController@loginVk');
+    Route::post('/auth/loginYandex', 'SocialAuthController@loginYandex');
     Route::post('/auth/logout', 'AuthController@logout');
     Route::post('/auth/checkEmail', 'AuthController@checkEmail');
     Route::post('/auth/sendCode', 'AuthController@sendCode');
@@ -31,6 +36,7 @@ Route::group(['namespace' => 'App\Http\Controllers\Api',], function () {
     Route::get('/cities/all', 'CitiesController@index');
     Route::get('/cities/featured', 'CitiesController@featured');
     Route::post('/cities/search', 'CitiesController@search');
+    Route::get('/cities/bySlug/{slug}', 'CitiesController@bySlug');
 
     Route::post('/contacts/send', 'ContactsController@send');
 
@@ -40,6 +46,7 @@ Route::group(['namespace' => 'App\Http\Controllers\Api',], function () {
     Route::get('/games/getHint/{quest_id}', 'GamesController@getHint');
     Route::post('/games/getSkip/{quest_id}', 'GamesController@getSkip');
     //Route::post('/games/setMode/{quest_id}', 'GamesController@setMode');
+    Route::post('/games/setFormat/{quest_id}', 'GamesController@setFormat');
     Route::get('/games/getLevel/{quest_id}/{level}', 'GamesController@getLevel');
     Route::post('/games/reset/{quest_id}', 'GamesController@reset');
     Route::post('/games/buy-extras/{id}', 'GamesController@buyExtras');
@@ -52,6 +59,7 @@ Route::group(['namespace' => 'App\Http\Controllers\Api',], function () {
     Route::get('/quests/all/{city_id}', 'QuestsController@index');
     Route::get('/quests/featured', 'QuestsController@featured');
     Route::get('/quests/get/{id}', 'QuestsController@get');
+    Route::get('/quests/bySlug/{slug}', 'QuestsController@bySlug');
     Route::get('/quests/done', 'QuestsController@done');
     Route::get('/quests/opened', 'QuestsController@opened');
     Route::get('/quests/purchased', 'QuestsController@purchased');

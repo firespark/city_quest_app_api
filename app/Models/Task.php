@@ -18,13 +18,13 @@ class Task extends Model
     {
         if($this->image != null) 
         {
-            return URL::to('/') . '/img/' . $this->image;
+            return URL::to('/') . '/img' . $this->image;
         }
         return null;
     }
 
 
-    public function getTasks($sight_id, $status) {
+    public static function getTasks($sight_id, $status) {
 
         $data['task1'] = static::getTask($sight_id, 1);
         $data['task2'] = ($status == 1 || $status == 2) ? static::getTask($sight_id, 2) : null;
@@ -32,7 +32,7 @@ class Task extends Model
         return $data;
     }
 
-    public function getHints($gameItem, $game, $status, $sight_id) {
+    public static function getHints($gameItem, $game, $status, $sight_id) {
 
         $data['show_hint'] = true;
         $data['show_skip'] = true;
@@ -80,7 +80,7 @@ class Task extends Model
         return $data;
     }
 
-    public function getTask($sight_id, $type) {
+    public static function getTask($sight_id, $type) {
         $data['template'] = null;
         $data['tasks'] = null;
 
@@ -93,7 +93,7 @@ class Task extends Model
 
             foreach ($tasks as $task) {
                 $data['tasks'][] = [
-                    'image' => ($task->image) ? URL::to('/') . '/img/' . $task->image : null,
+                    'image' => ($task->image) ? URL::to('/') . '/img' . $task->image : null,
                     'image_width' => $task->image_width,
                     'image_height' => $task->image_height,
                     'text' => explode('<br>', $task->text),

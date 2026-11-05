@@ -17,9 +17,13 @@ class UsersController extends ApiController
         {
             $api_token = hash('sha256', $token);
             
-            $user = User::select('id', 'name', 'email', 'notes')
+            $user = User::select('id', 'name', 'email', 'vk_id', 'yandex_id', 'notes')
                 ->where('token', $api_token)
-                ->whereNotNull('email')
+                ->where(function ($query) {
+                    $query->whereNotNull('email')
+                        ->orWhereNotNull('vk_id')
+                        ->orWhereNotNull('yandex_id');
+                })
                 ->where('active', 1)
                 ->first();
 
@@ -28,6 +32,8 @@ class UsersController extends ApiController
             {
                 $data['name'] = $user->name;
                 $data['email'] = $user->email;
+                $data['vk_id'] = $user->vk_id;
+                $data['yandex_id'] = $user->yandex_id;
                 $data['notes'] = $user->notes;
 
                 $this->response->setData($data);
@@ -36,7 +42,7 @@ class UsersController extends ApiController
             else
             {
                 $this->response->setStatus(401);
-                $this->response->setError('Пожалуйста, авторизуйтесь');
+                $this->response->setError('Пожалуйста, авторизуйся');
             }
         }
         else
@@ -57,7 +63,11 @@ class UsersController extends ApiController
             
             $user = User::select('id', 'name')
                 ->where('token', $api_token)
-                ->whereNotNull('email')
+                ->where(function ($query) {
+                    $query->whereNotNull('email')
+                        ->orWhereNotNull('vk_id')
+                        ->orWhereNotNull('yandex_id');
+                })
                 ->where('active', 1)
                 ->first();
 
@@ -92,7 +102,11 @@ class UsersController extends ApiController
             
             $user = User::select('id', 'notes')
                 ->where('token', $api_token)
-                ->whereNotNull('email')
+                ->where(function ($query) {
+                    $query->whereNotNull('email')
+                        ->orWhereNotNull('vk_id')
+                        ->orWhereNotNull('yandex_id');
+                })
                 ->where('active', 1)
                 ->first();
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Models\User;
 use App\Models\UnverifiedEmail;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 
@@ -70,50 +71,67 @@ class AuthController extends ApiController
         return $this->response->responseData();
     } 
 
-    private function verifyGoogleIdToken($idToken) {
-        $googleOAuthEndpoint = "https://oauth2.googleapis.com/tokeninfo";
-        $url = $googleOAuthEndpoint . "?id_token=" . urlencode($idToken);
-
-        $context = stream_context_create([
-            'http' => [
-                'method' => 'GET',
-                'header' => "Content-Type: application/json\r\n"
-            ]
-        ]);
-
-       try { 
-            $response = file_get_contents($url, false, $context);
-    
-            if ($response === false) {
-                return [
-                    'success' => false,
-                    'message' => 'Ошибка верификации',
-                    'data' => null,
-                ];
-            }
-
-            $data = json_decode($response, true);
-
-            if (isset($data['email_verified']) && $data['email_verified'] == 'true') {
-                return [
-                    'success' => true,
-                    'message' => 'Верификация прошла успешно',
-                    'data' => $data,
-                ];
-            } else {
-                return [
-                    'success' => false,
-                    'message' => 'Токен не валиден',
-                    'data' => null,
-                ];
-            }
+    private function verifyGoogleIdToken($idToken)
+    {
+        if (!is_string($idToken) || $idToken === '' || strlen($idToken) > 16384) {
+            return ['success' => false, 'data' => null];
         }
-        catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => $e->getMessage(),
-                'data' => null,
-            ];
+        try {
+            // Google verifies the signature; claims are additionally bound to our clients.
+            $response = \Illuminate\Support\Facades\Http::acceptJson()
+                ->withOptions(['connect_timeout' => 5])->timeout(10)
+                ->get('https://oauth2.googleapis.com/tokeninfo', ['id_token' => $idToken]);
+            $data = $response->json();
+            if (!$response->successful() || !is_array($data)) return ['success' => false, 'data' => null];
+            $webClient = (string) config('social.google_web_client_id');
+            $mobileClient = (string) config('social.google_presenter_id');
+            $audience = $data['aud'] ?? '';
+            $presenter = $data['azp'] ?? $audience;
+            $validClient = $webClient !== ''
+                ? $audience === $webClient && in_array($presenter, array_filter([$webClient, $mobileClient]), true)
+                : $mobileClient !== '' && $presenter === $mobileClient;
+            $valid = $validClient
+                && in_array($data['iss'] ?? '', ['accounts.google.com', 'https://accounts.google.com'], true)
+                && (int) ($data['exp'] ?? 0) > time()
+                && in_array($data['email_verified'] ?? false, [true, 'true'], true)
+                && is_string($data['sub'] ?? null) && $data['sub'] !== ''
+                && is_string($data['email'] ?? null) && filter_var($data['email'], FILTER_VALIDATE_EMAIL);
+            return ['success' => (bool) $valid, 'data' => $valid ? $data : null];
+        } catch (\Throwable $e) {
+            return ['success' => false, 'data' => null];
+        }
+    }
+
+    private function verifyGoogleAccessToken($accessToken)
+    {
+        $clientId = (string) config('social.google_web_client_id');
+        if ($clientId === '' || !is_string($accessToken) || $accessToken === '' || strlen($accessToken) > 16384) {
+            return ['success' => false, 'data' => null];
+        }
+        try {
+            $response = \Illuminate\Support\Facades\Http::acceptJson()
+                ->withOptions(['connect_timeout' => 5, 'query' => ['access_token' => $accessToken]])->timeout(10)
+                ->post('https://www.googleapis.com/oauth2/v2/tokeninfo');
+            $info = $response->json();
+            if (!$response->successful() || !is_array($info)
+                || ($info['audience'] ?? '') !== $clientId || ($info['issued_to'] ?? '') !== $clientId
+                || (int) ($info['expires_in'] ?? 0) <= 0
+                || !in_array($info['verified_email'] ?? false, [true, 'true'], true)) {
+                return ['success' => false, 'data' => null];
+            }
+            $profile = \Illuminate\Support\Facades\Http::acceptJson()->withToken($accessToken)
+                ->withOptions(['connect_timeout' => 5])->timeout(10)
+                ->get('https://www.googleapis.com/oauth2/v2/userinfo');
+            $data = $profile->json();
+            $valid = $profile->successful() && is_array($data)
+                && is_string($data['id'] ?? null) && $data['id'] !== ''
+                && $data['id'] === ($info['user_id'] ?? null)
+                && in_array($data['verified_email'] ?? false, [true, 'true'], true)
+                && is_string($data['email'] ?? null) && filter_var($data['email'], FILTER_VALIDATE_EMAIL)
+                && $data['email'] === ($info['email'] ?? null);
+            return ['success' => (bool) $valid, 'data' => $valid ? $data : null];
+        } catch (\Throwable $e) {
+            return ['success' => false, 'data' => null];
         }
     }
 
@@ -121,88 +139,53 @@ class AuthController extends ApiController
     {
         $token = $request->bearerToken();
         $idToken = $request->get('idToken');
+        $accessToken = $request->get('accessToken');
         $success = false;
 
-        if($token && $idToken)
-        {
-            $result = $this->verifyGoogleIdToken($idToken);
+        if ($token && ($idToken || $accessToken)) {
+            $result = $idToken ? $this->verifyGoogleIdToken($idToken) : $this->verifyGoogleAccessToken($accessToken);
             if ($result['success']) {
-                $azp = $result['data']['azp'];
+                $email = $result['data']['email'];
+                $name = $result['data']['name'] ?? '';
+                $apiToken = hash('sha256', $token);
+                $user = User::where('email', $email)->first();
+                if ($user && (int) $user->active !== 1) {
+                    $this->response->setStatus(401);
+                    $this->response->setError('Ошибка валидации пользователя');
+                    return $this->response->responseData();
+                }
 
-                if (env('AZP_KEY') == $azp) {
-                    $name = $result['data']['name'];
-                    $email = $result['data']['email'];
-                    
-                    if ($email) {
-                        $api_token = hash('sha256', $token);
-                        $user = User::select('id', 'name', 'token', 'logged_in')
-                            ->where('email', $email)->where('active', 1)->first();
-                        
-                        if ($user){
-                            User::where('token', $api_token)->where('email', null)->delete();
-                            $user->logged_in = 1;
-                            $user->token = $api_token;
-
-                            if ($name) $user->name = $name;
-
-                            if($user->save())
-                            {
-                                $success = true;
-                                $this->response->toggleSuccess();
-
-                            }
-                            else
-                            {
-                                $this->response->setStatus(500);
-                            }
-                        }
-                        else {
-                            $user = User::select('id', 'name', 'token', 'logged_in')
-                                ->where('token', $api_token)->where('active', 1)->first();
-                            if ($user) {
-                                $user->logged_in = 1;
-                                $user->email = $email;
-
-                                if ($name) $user->name = $name;
-    
-                                if($user->save())
-                                {
-                                    $success = true;
-                                    $this->response->toggleSuccess();
-    
-                                }
-                                else
-                                {
-                                    $this->response->setStatus(500);
-                                }
-                            }
-                            else {
-                                $user = new User;
-
-                                $user->password = bcrypt(Str::random(10) . time());
-                                $user->active = 1;
-                                $user->token = $api_token;
-                                $user->email = $email;
-                                $user->name = $name;
-                                
-                                $user->save();
-                            }
-
-                        }
+                if ($user) {
+                    User::where('token', $apiToken)->where('id', '!=', $user->id)
+                        ->whereNull('email')->whereNull('vk_id')->whereNull('yandex_id')->delete();
+                    User::where('token', $apiToken)->where('id', '!=', $user->id)
+                        ->update(['token' => hash('sha256', random_bytes(32)), 'logged_in' => 0]);
+                } else {
+                    $user = User::where('token', $apiToken)->where('active', 1)->first();
+                    if (!$user) {
+                        $user = new User;
+                        $user->password = bcrypt(Str::random(10) . time());
+                        $user->active = 1;
                     }
                 }
 
+                $user->token = $apiToken;
+                $user->email = $email;
+                $user->logged_in = 1;
+                if ($name) $user->name = $name;
+                if ($user->save()) {
+                    $success = true;
+                    $this->response->toggleSuccess();
+                }
             }
         }
 
-        if (!$success)
-        {
+        if (!$success) {
             $this->response->setStatus(401);
             $this->response->setError('Ошибка валидации пользователя');
         }
-
         return $this->response->responseData();
-    } 
+    }
 
     public function checkEmail(Request $request)
     {
@@ -260,7 +243,7 @@ class AuthController extends ApiController
 
                 if($unverifiedEmail->save())
                 {
-                    mail($email, 'Код доступа Гагара Квест', 'Код: ' . $code);
+                    mail($email, 'Код доступа Гагара Тур', 'Код: ' . $code);
 
                     $this->response->toggleSuccess();
 
@@ -303,7 +286,7 @@ class AuthController extends ApiController
 
                 if($unverifiedEmail->save())
                 {
-                    mail($email, 'Код доступа Гагара Квест', 'Код: ' . $code);
+                    mail($email, 'Код доступа Гагара Тур', 'Код: ' . $code);
 
                     $this->response->toggleSuccess();
 

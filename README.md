@@ -64,3 +64,19 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 ## License
 
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+
+## Google Play и RuStore
+
+Настройки находятся в `.env`; имена всех параметров перечислены в `.env.example`.
+
+Google Play: `GOOGLE_PLAY_BILLING_ENABLED=false` оставляет оплату отключённой. Для будущего подключения используются `GOOGLE_PLAY_PACKAGE_NAME`, `GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PLAY_PRIVATE_KEY` и три `GOOGLE_PLAY_*_PRODUCT_ID`. Сервисному аккаунту нужны права Google Play Developer API на выбранное приложение. Приватный ключ хранится только на сервере, не в приложении и не в `EXPO_PUBLIC_*`/`VITE_*`. Для тестовых покупок лицензированного аккаунта есть отдельный флаг `GOOGLE_PLAY_ALLOW_TEST_PURCHASES`; в production он выключен.
+
+Проверка выполняется через [Google Play purchases.productsv2](https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.productsv2/getproductpurchasev2). Назначение покупки создаётся до оплаты и привязывает её к зарегистрированному пользователю, товару и квесту. Повторный чек не выдаёт доступ или расходники второй раз. В БД сохраняется SHA-256 токена, а не сам токен. Проверка отменённых, ожидающих оплаты, чужих и тестовых (если не разрешены) чеков завершается отказом.
+
+При выкладке выполнить `composer install`, `php artisan migrate`, `php artisan config:clear`. Новые таблицы: `google_play_purchase_intents`, `google_play_purchases`, `ru_store_purchases`. Миграции ещё не запускались на рабочей БД. Нативное приложение Google завершает consumable-транзакцию после успешной серверной выдачи и повторяет проверку незавершённых покупок после перезапуска. RuStore сохраняет прежний API покупки без обязательного вызова `/payments/status`.
+
+RuStore: `RUSTORE_KEY_ID`, `RUSTORE_PRIVATE_KEY`, `RUSTORE_APP_ID`, `RUSTORE_ENVIRONMENT` и три `RUSTORE_*_PRODUCT_ID`. Sandbox включается явно и не используется как автоматический резерв для production.
+
+OAuth: `GOOGLE_WEB_CLIENT_ID`, `GOOGLE_ANDROID_CLIENT_ID`, `VK_CLIENT_ID`, `VK_WEB_CLIENT_ID`, `YANDEX_CLIENT_ID`, `YANDEX_WEB_CLIENT_ID`; прежний `AZP_KEY` читается как резерв для Android Google. Публичные ID допустимы в клиентском приложении; секреты service account — только на сервере.
+
+До включения реальных Google-платежей нужны подходящий мерчант-аккаунт, тестирование подписанного APK на устройстве и проверка актуальных зависимостей (`composer audit`). Последующие возвраты денег и отзыв доступа требуют отдельной настройки бизнес-правил и уведомлений Google. Текущие тесты используют изолированную SQLite БД и тестовые ответы сервисов; реальные платежи не выполнялись.

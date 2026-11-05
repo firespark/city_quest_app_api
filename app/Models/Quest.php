@@ -2,20 +2,27 @@
 
 namespace App\Models;
 
-use Illuminate\Support\Str;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\URL;
 
 class Quest extends Model
 {
     protected $guarded = [];
+    protected $touches = ['city'];
+
+    public function getTouchedRelations()
+    {
+        if ($this->published || $this->coming_soon
+            || $this->getOriginal('published') || $this->getOriginal('coming_soon')) {
+            return parent::getTouchedRelations();
+        }
+        return [];
+    }
 
     public function city()
     {
         return $this->belongsTo(City::class);
     }
-
 
     public function sights()
     {
@@ -28,37 +35,39 @@ class Quest extends Model
     }
 
 
-    public function getImage()
+    public function getImage(?string $path = null): ?string
     {
-        if ($this->image == null) {
-            return URL::to('/') . '/img/the-blurred.jpg';
-        }
-        return URL::to('/') . '/img/' . $this->image;
-    }
+        $mainImage = $path === null;
+        $image = trim((string) ($path ?? $this->image));
 
+        if ($image === '') {
+            return $mainImage
+                ? URL::to('/') . '/img/the-blurred.jpg'
+                : null;
+        }
+
+        return URL::to('/') . '/img/' . ltrim($image, '/');
+    }
 
     public function getCityTitle()
     {
-        if ($this->city != null) {
-            return $this->city->title;
-        }
-
-        return '';
+        return $this->city ? $this->city->title : '';
     }
 
     public function getPs($value)
     {
+        if ($value === null) {
+            return null;
+        }
 
-        $content = str_replace('<p>', '', $value);
-        $content = str_replace('</p>', '', $content);
-
-        return $content;
+        return str_replace(['<p>', '</p>'], '', $value);
     }
-
 
     public function related()
     {
-        return self::where('city_id', $this->city_id)->whereNotIn('id', [$this->id])->get();
+        return self::where('city_id', $this->city_id)
+            ->whereNotIn('id', [$this->id])
+            ->get();
     }
 
     public function getData($step, $mode_id)
@@ -76,10 +85,8 @@ class Quest extends Model
         $data['step'] = $step;
         $data['mode_id'] = $mode_id;
         $data['mode_text'] = $mode->title;
+        $data['slug'] = $this->slug;
 
         return $data;
     }
-
-
-
 }

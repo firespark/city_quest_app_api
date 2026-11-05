@@ -58,11 +58,38 @@ class Game extends Model
 
         if (!empty($game)) {
 
+            if ($game->step == 0) {
+                $data['step'] = 0;
+                $data['step_total'] = 0;
+                $data['status'] = 0;
+                $data['format_id'] = $game->format_id;
+                $data['mode_id'] = $game->mode_id;
+                $data['skips_number'] = $game->skips_number;
+                $data['hints_number'] = $game->hints_number;
+
+                $data['sight_title'] = null;
+                $data['sight_image'] = null;
+                $data['sight_content'] = null;
+                $data['finish'] = false;
+                $data['is_level'] = 0;
+                $data['show_hint'] = false;
+                $data['show_skip'] = false;
+
+                return $data;
+            }
+
+
             $step = ($level && $level < $game->step) ? $level : $game->step;
             $status = ($level && $level < $game->step) ? 2 : $game->status;
 
             if ($game->finished == 1) {
                 $is_finished = true;
+
+                // $anySight = Sight::where('quest_id', $quest_id)->first();
+                // if ($anySight) {
+                //     $max_step = $anySight->getMaxStep($quest_id);
+                //     $step = $max_step;
+                // }
             } else {
                 $is_finished = static::is_finish($quest_id, $step, $status);
             }
@@ -81,6 +108,7 @@ class Game extends Model
                 $data['status'] = $status;
                 $data['skips_number'] = $game->skips_number;
                 $data['hints_number'] = $game->hints_number;
+                $data['format_id'] = $game->format_id;
                 $data['mode_id'] = $game->mode_id;
                 $data['mode_text'] = $mode->title;
 
@@ -107,23 +135,17 @@ class Game extends Model
                 $data['is_level'] = 0;
             } else {
 
-
-
                 $gameItem = Gameitem::where('game_id', $game->id)->where('step', $step)->first();
-
                 $sightData = $sight->makeSightData($status, $game->mode_id);
-
                 $tasksData = Task::getTasks($sight->id, $status);
-
-
                 $hintsData = Task::getHints($gameItem, $game, $status, $sight->id);
-
 
                 $data['step'] = $step;
                 $data['step_total'] = $game->step;
                 $data['status'] = $status;
                 $data['skips_number'] = $game->skips_number;
                 $data['hints_number'] = $game->hints_number;
+                $data['format_id'] = $game->format_id;
                 $data['mode_id'] = $game->mode_id;
                 $data['mode_text'] = $mode->title;
 
@@ -137,7 +159,6 @@ class Game extends Model
                 $data['answer2'] = $sightData['answer2'];
                 $data['inputs1'] = $sightData['inputs1'];
                 $data['inputs2'] = $sightData['inputs2'];
-
 
                 $data['sight_hint1'] = $hintsData['sight_hint1'];
                 $data['sight_hint2'] = $hintsData['sight_hint2'];
@@ -154,10 +175,11 @@ class Game extends Model
 
         } else {
             $data['step'] = 0;
-            $data['step_totlal'] = 0;
+            $data['step_total'] = 0;
             $data['status'] = 0;
             $data['skips_number'] = $quest->skips_number;
             $data['hints_number'] = $quest->hints_number;
+            $data['format_id'] = 1;
             $data['mode_id'] = 1;
             $data['mode_text'] = null;
 
@@ -213,28 +235,20 @@ class Game extends Model
 
     }
 
-    public function is_finish($quest_id, $step, $status)
+    public static function is_finish($quest_id, $step, $status)
     {
-        $sight = new Sight;
-        $max_step = $sight->getMaxStep($quest_id);
-        if ($step == $max_step && $status == 2)
-            return true;
+        $max_step = (new Sight)->getMaxStep($quest_id);
 
-        return;
+        return $step == $max_step && $status == 2;
     }
 
 
-    public function getPs($content)
+    public static function getPs($content)
     {
         $content = str_replace('<p>', '', $content);
         $content = str_replace('<br>', '</p>', $content);
-        //$content = str_replace('</p>', '', $content);
 
-        //return $content;
-
-        $arr = explode('</p>', $content);
-
-        return $arr;
+        return explode('</p>', $content);
     }
 
 }

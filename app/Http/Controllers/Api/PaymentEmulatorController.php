@@ -9,13 +9,9 @@ class PaymentEmulatorController extends Controller
 {
     public function verify(Request $request)
     {
-        usleep(500000); 
-
         return response()->json([
-            'status' => 'purchased',
-            'purchase_token' => bin2hex(random_bytes(16)),
-            'order_id' => 'GPA.' . mt_rand(1000, 9999) . '-' . mt_rand(1000, 9999),
-            'success' => true
-        ]);
+            'success' => 0,
+            'error' => 'Проверка покупок Google Play пока не настроена',
+        ], 501);
     }
 }

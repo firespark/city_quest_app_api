@@ -43,7 +43,7 @@
         </div>
         <div class="mb-3">
             <label class="mb-2 w-100" for="exampleFormControlFile1">Картинка города</label>
-            <img src="/img/{{$city->image}}" alt="" class="mb-2 border border-1" width="500px">
+            <img src="/img{{$city->image}}" alt="" class="mb-2 border border-1" width="500px">
             <input type="file" name="image" class="form-control-file form-control" id="exampleFormControlFile1">
         </div>
         <div class="mb-3 form-group form-check">

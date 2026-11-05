@@ -13,6 +13,7 @@ class QuestsController extends Controller
     {
         $perpage = 20;
         $quests = Quest::orderBy('id', 'desc')->paginate($perpage);
+
         return view('admin.quests.index', compact('quests'));
     }
 
@@ -30,46 +31,20 @@ class QuestsController extends Controller
 
     public function create()
     {
+        $quest = new Quest();
         $cities = City::pluck('id', 'title')->all();
-        return view('admin.quests.create', compact('cities'));
+
+        return view('admin.quests.create', compact('quest', 'cities'));
     }
 
     public function store(Request $request)
     {
-        $validated = $request->validate([
-            'title' => 'required|string|max:255',
-            'slug' => 'required|string|max:255|unique:quests,slug',
-            'order_number' => 'nullable|integer',
-            'content' => 'nullable|string',
-            'content2' => 'nullable|string',
-            'image' => 'nullable|string',
-            'city_id' => 'nullable|integer',
-            'finish' => 'nullable|string',
-            'start_point' => 'nullable|string|max:255',
-            'end_point' => 'nullable|string|max:255',
-            'skips_number' => 'nullable|integer',
-            'hints_number' => 'nullable|integer',
-        ]);
+        $validated = $request->validate($this->questRules());
+        $quest = Quest::create($this->questData($request, $validated, true));
 
-        $quest = Quest::create([
-            'title' => $validated['title'],
-            'slug' => $validated['slug'],
-            'order_number' => $validated['order_number'] ?? 0,
-            'content' => $validated['content'],
-            'content2' => $validated['content2'],
-            'image' => $validated['image'],
-            'city_id' => $validated['city_id'] ?? 0,
-            'finish' => $validated['finish'],
-            'start_point' => $validated['start_point'],
-            'end_point' => $validated['end_point'],
-            'skips_number' => $validated['skips_number'] ?? 3,
-            'hints_number' => $validated['hints_number'] ?? 3,
-            'featured' => $request->has('featured'),
-            'published' => $request->has('published'),
-            'paid' => $request->has('paid'),
-        ]);
-
-        return redirect()->route('admin.quests.edit', $quest->id)->with('success', 'Квест успешно создан!');
+        return redirect()
+            ->route('admin.quests.edit', $quest->id)
+            ->with('success', 'Квест успешно создан!');
     }
 
     public function edit($id)
@@ -84,10 +59,34 @@ class QuestsController extends Controller
     public function update(Request $request, $id)
     {
         $quest = Quest::findOrFail($id);
+        $validated = $request->validate($this->questRules((int) $quest->id));
 
-        $validated = $request->validate([
+        $quest->update($this->questData($request, $validated, false));
+
+        return redirect()
+            ->route('admin.quests.edit', $quest->id)
+            ->with('success', 'Квест успешно обновлен!');
+    }
+
+    public function destroy($id)
+    {
+        $quest = Quest::findOrFail($id);
+        $quest->delete();
+
+        return redirect()->route('admin.quests.index');
+    }
+
+    private function questRules(?int $exceptId = null): array
+    {
+        $slugRule = 'required|string|max:255|unique:quests,slug';
+
+        if ($exceptId !== null) {
+            $slugRule .= ',' . $exceptId;
+        }
+
+        return [
             'title' => 'required|string|max:255',
-            'slug' => 'required|string|max:255|unique:quests,slug,' . $id,
+            'slug' => $slugRule,
             'order_number' => 'nullable|integer',
             'content' => 'nullable|string',
             'content2' => 'nullable|string',
@@ -98,34 +97,49 @@ class QuestsController extends Controller
             'end_point' => 'nullable|string|max:255',
             'skips_number' => 'nullable|integer',
             'hints_number' => 'nullable|integer',
-        ]);
 
-        $quest->update([
+            'coming_soon_banner_icon' => 'nullable|string|max:255',
+            'coming_soon_additional_image' => 'nullable|string|max:255',
+            'coming_soon_step_1_title' => 'nullable|string|max:255',
+            'coming_soon_step_1_text' => 'nullable|string',
+            'coming_soon_step_2_title' => 'nullable|string|max:255',
+            'coming_soon_step_2_text' => 'nullable|string',
+            'coming_soon_step_3_title' => 'nullable|string|max:255',
+            'coming_soon_step_3_text' => 'nullable|string',
+            'coming_soon_gallery' => 'nullable|string',
+        ];
+    }
+
+    private function questData(Request $request, array $validated, bool $creating): array
+    {
+        return [
             'title' => $validated['title'],
             'slug' => $validated['slug'],
             'order_number' => $validated['order_number'] ?? 0,
-            'content' => $validated['content'],
-            'content2' => $validated['content2'],
-            'image' => $validated['image'],
+            'content' => $validated['content'] ?? null,
+            'content2' => $validated['content2'] ?? null,
+            'image' => $validated['image'] ?? null,
             'city_id' => $validated['city_id'] ?? 0,
-            'finish' => $validated['finish'],
-            'start_point' => $validated['start_point'],
-            'end_point' => $validated['end_point'],
-            'skips_number' => $validated['skips_number'] ?? 0,
-            'hints_number' => $validated['hints_number'] ?? 0,
-            'featured' => $request->has('featured'),
-            'published' => $request->has('published'),
-            'paid' => $request->has('paid'),
-        ]);
+            'finish' => $validated['finish'] ?? null,
+            'start_point' => $validated['start_point'] ?? null,
+            'end_point' => $validated['end_point'] ?? null,
+            'skips_number' => $validated['skips_number'] ?? ($creating ? 3 : 0),
+            'hints_number' => $validated['hints_number'] ?? ($creating ? 3 : 0),
 
-        return redirect()->route('admin.quests.edit', $id)->with('success', 'Квест успешно обновлен!');
-    }
+            'featured' => $request->boolean('featured'),
+            'published' => $request->boolean('published'),
+            'paid' => $request->boolean('paid'),
+            'coming_soon' => $request->boolean('coming_soon'),
 
-    public function destroy($id)
-    {
-        $quest = Quest::findOrFail($id);
-        $quest->delete();
-
-        return redirect()->route('admin.quests.index');
+            'coming_soon_banner_icon' => $validated['coming_soon_banner_icon'] ?? null,
+            'coming_soon_additional_image' => $validated['coming_soon_additional_image'] ?? null,
+            'coming_soon_step_1_title' => $validated['coming_soon_step_1_title'] ?? null,
+            'coming_soon_step_1_text' => $validated['coming_soon_step_1_text'] ?? null,
+            'coming_soon_step_2_title' => $validated['coming_soon_step_2_title'] ?? null,
+            'coming_soon_step_2_text' => $validated['coming_soon_step_2_text'] ?? null,
+            'coming_soon_step_3_title' => $validated['coming_soon_step_3_title'] ?? null,
+            'coming_soon_step_3_text' => $validated['coming_soon_step_3_text'] ?? null,
+            'coming_soon_gallery' => $validated['coming_soon_gallery'] ?? null,
+        ];
     }
 }

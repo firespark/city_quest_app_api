@@ -28,7 +28,7 @@ class ContactsController extends ApiController
             Mail::send([], [], function($message) use ($send_message)
             {
                 $message->to(env('MAIL_TO_ADDRESS'));
-                $message->subject('Гагара-Квест приложение. Сообщение');
+                $message->subject('Гагара тур приложение. Сообщение');
                 $message->setBody($send_message, 'text/html');
             });
             

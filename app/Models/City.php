@@ -26,6 +26,6 @@ class City extends Model
         {
             return '/img/the-blurred.jpg';
         }
-        return '/img/' . $this->image;
+        return '/img' . $this->image;
     }
 }

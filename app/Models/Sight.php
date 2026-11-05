@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\URL;
 class Sight extends Model
 {
     protected $guarded = [];
+    protected $touches = ['quest'];
 
     public function quest()
     {
@@ -36,7 +37,7 @@ class Sight extends Model
         if ($this->image == null) {
             return URL::to('/') . '/img/the-blurred.jpg';
         }
-        return URL::to('/') . '/img/' . $this->image;
+        return URL::to('/') . '/img' . $this->image;
     }
 
 

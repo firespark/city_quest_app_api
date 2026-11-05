@@ -17,3 +17,6 @@ yarn-error.log
 !/public/img/the-blurred.jpg
 /public/test/
 /public/quest.xml
+/public/seo-pages.json
+/public/index.html
+/public/assets/

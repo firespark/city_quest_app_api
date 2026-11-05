@@ -9,22 +9,28 @@ use Illuminate\Support\Facades\URL;
 
 class CitiesController extends ApiController
 {
+
     public function index(Request $request)
     {
         $citiesData = [];
-        $country_id = $this->getCountryId($request);
 
-        $cities = City::select('id', 'title', 'image', 'parent_id')
-            ->where('published', 1)
-            ->where('country_id', $country_id)
-            ->get();
+        $query = City::select('id', 'title', 'image', 'parent_id', 'country_id', 'slug')
+            ->where('published', 1);
+
+        if ($request->filled('country_id')) {
+            $query->where('country_id', $request->input('country_id'));
+        }
+
+        $cities = $query->get();
 
         $data = [];
         foreach ($cities as $city) {
             $data[$city->parent_id][] = [
                 'id' => $city->id,
                 'title' => $city->title,
-                'image' => URL::to('/') . $city->getImage()
+                'image' => URL::to('/') . $city->getImage(),
+                'country_id' => $city->country_id,
+                'slug' => $city->slug,
             ];
         }
 
@@ -41,11 +47,12 @@ class CitiesController extends ApiController
         return $this->response->responseData();
     }
 
+
     public function featured(Request $request)
     {
         $country_id = $this->getCountryId($request);
 
-        $cities = City::select('id', 'title', 'image')
+        $cities = City::select('id', 'title', 'image', 'slug')
             ->where('published', 1)
             ->where('featured', 1)
             ->where('country_id', $country_id)
@@ -55,7 +62,8 @@ class CitiesController extends ApiController
             return [
                 'id' => $city->id,
                 'title' => $city->title,
-                'image' => URL::to('/') . $city->getImage()
+                'image' => URL::to('/') . $city->getImage(),
+                'slug' => $city->slug,
             ];
         });
 
@@ -72,7 +80,7 @@ class CitiesController extends ApiController
         $country_id = $this->getCountryId($request);
 
         if ($str) {
-            $cities = City::select('id', 'title', 'image')
+            $cities = City::select('id', 'title', 'image', 'slug')
                 ->where('published', 1)
                 ->where('title', 'like', '%' . $str . '%')
                 ->where('country_id', $country_id)
@@ -82,11 +90,37 @@ class CitiesController extends ApiController
                 $data[] = [
                     'id' => $city->id,
                     'title' => $city->title,
+                    'slug' => $city->slug,
                 ];
             }
         }
 
         $this->response->setData($data);
+        $this->response->toggleSuccess();
+
+        return $this->response->responseData();
+    }
+
+    public function bySlug($slug)
+    {
+        $city = City::select('id', 'title', 'image', 'country_id', 'slug', 'content')
+            ->where('slug', $slug)
+            ->where('published', 1)
+            ->first();
+
+        if (!$city) {
+            $this->response->setStatus(404);
+            return $this->response->responseData();
+        }
+
+        $this->response->setData([
+            'id' => $city->id,
+            'title' => $city->title,
+            'image' => URL::to('/') . $city->getImage(),
+            'country_id' => $city->country_id,
+            'slug' => $city->slug,
+            'content' => $city->content,
+        ]);
         $this->response->toggleSuccess();
 
         return $this->response->responseData();

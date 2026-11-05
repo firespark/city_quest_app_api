@@ -45,7 +45,7 @@ class CitiesController extends Controller
             $image = $request->file('image');
             $slug = $validatedData['slug'];
             $extension = $image->getClientOriginalExtension();
-            $imagePath = "/{$slug}/{$slug}.{$extension}";
+            $imagePath = "{$slug}/{$slug}.{$extension}";
 
             $image->storeAs("public/img/{$slug}", "{$slug}.{$extension}", 'public_uploads');
         }
@@ -94,7 +94,7 @@ class CitiesController extends Controller
             $image = $request->file('image');
             $slug = $validatedData['slug'];
             $extension = $image->getClientOriginalExtension();
-            $imagePath = "/{$slug}/{$slug}.{$extension}";
+            $imagePath = "{$slug}/{$slug}.{$extension}";
 
             $image->storeAs("public/img/{$slug}", "{$slug}.{$extension}", 'public_uploads');
         }

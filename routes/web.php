@@ -3,6 +3,11 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Admin\DashboardController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\SitemapController;
+use App\Http\Controllers\FrontendController;
+
+Route::get('/sitemap.xml', [SitemapController::class, 'xml']);
+Route::get('/robots.txt', [SitemapController::class, 'robots']);
 
 /*
 |--------------------------------------------------------------------------
@@ -80,3 +85,8 @@ Route::group(['prefix' => 'admin', 'namespace' => 'App\Http\Controllers\Admin', 
    
 
 });
+
+// HTML only: API, admin and static assets keep their existing handlers.
+Route::get('/{path?}', FrontendController::class)
+    ->where('path', '(?!(?:api|admin|assets|img|css|js|fonts|storage|test|(?i:index\.(?:php|html?)))(?:/|$)).*')
+    ->withoutMiddleware('web');

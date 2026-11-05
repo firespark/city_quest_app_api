@@ -9,6 +9,15 @@
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
+    # Let Laravel redirect only actual index.* visits to the configured canonical URL.
+    # Run before file checks so a deployed index.html cannot become a second home page.
+    RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+    RewriteCond %{THE_REQUEST} \s/+index\.(?:php|html?)(?:/*[?\s]) [NC]
+    RewriteRule ^index\.(?:php|html?)/*$ index.php [END,NC]
+
+    # The React entry must pass through Laravel even when index.html exists.
+    RewriteRule ^$ index.php [END]
+
     # Redirect Trailing Slashes If Not A Folder...
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_URI} (.+)/$
