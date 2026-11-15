@@ -36,13 +36,22 @@ class PaymentsController extends Controller
         if (!is_string($purpose) || !in_array($purpose, ['quest', 'hints', 'skips'], true) || !$target) {
             return response()->json(['success' => 0, 'error' => 'Неверные данные покупки'], 400);
         }
+        if (!Quest::isVisibleToUser($target, $userId)) {
+            return response()->json(['success' => 0, 'error' => 'Квест не найден'], 404);
+        }
         if ($purpose === 'quest') {
             $quest = Quest::find($target);
             if (!$quest || !$quest->paid || !$quest->published || $user->hasQuestAccess($target)) {
                 return response()->json(['success' => 0, 'error' => 'Квест недоступен для покупки'], 400);
             }
-        } elseif (!Game::where('user_id', $userId)->where('quest_id', $target)->exists()) {
-            return response()->json(['success' => 0, 'error' => 'Игра не найдена'], 404);
+        } else {
+            if (!Game::where('user_id', $userId)->where('quest_id', $target)->exists()) {
+                return response()->json(['success' => 0, 'error' => 'Игра не найдена'], 404);
+            }
+            $quest = Quest::find($target);
+            if (!$quest || !$quest->canPurchaseExtra($purpose)) {
+                return response()->json(['success' => 0, 'error' => 'Покупка дополнительных подсказок или пропусков отключена для этого квеста'], 403);
+            }
         }
         return response()->json(['success' => 1, 'data' => $billing->createIntent($userId, $purpose, $target)]);
     }
@@ -56,6 +65,9 @@ class PaymentsController extends Controller
         $intent = is_string($intentId) ? DB::table('google_play_purchase_intents')
             ->where('id', $intentId)->where('user_id', $userId)->first() : null;
         if (!$intent) return response()->json(['success' => 0, 'error' => 'Покупка не найдена для этого аккаунта'], 400);
+        if (!Quest::isVisibleToUser($intent->target_id, $userId)) {
+            return response()->json(['success' => 0, 'error' => 'Квест не найден'], 404);
+        }
         // Reuse the same entitlement code as the ordinary purchase routes.
         // Google verification additionally binds the receipt to this intent, user, product and target.
         $request->merge(['store' => 'google', 'invoice_id' => null, 'token' => null,

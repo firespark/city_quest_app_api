@@ -220,7 +220,28 @@
     </label>
 </div>
 
+<div class="form-check mb-3">
+    <input type="hidden" name="ar" value="0">
+    <input
+        class="form-check-input"
+        type="checkbox"
+        id="questAr"
+        name="ar"
+        value="1"
+        {{ old('ar', $quest->ar) ? 'checked' : '' }}
+    >
+    <label class="form-check-label" for="questAr">AR надпись</label>
+</div>
+
 <hr class="my-4">
+
+@foreach (['tour_enabled' => 'Разрешить режим экскурсии', 'hints_purchase_enabled' => 'Разрешить покупку подсказок', 'skips_purchase_enabled' => 'Разрешить покупку пропусков'] as $setting => $label)
+    <div class="form-check mb-3">
+        <input type="hidden" name="{{ $setting }}" value="0">
+        <input class="form-check-input" type="checkbox" id="quest_{{ $setting }}" name="{{ $setting }}" value="1" {{ old($setting, $quest->{$setting}) ? 'checked' : '' }}>
+        <label class="form-check-label" for="quest_{{ $setting }}">{{ $label }}</label>
+    </div>
+@endforeach
 
 <div class="form-check mb-4">
     <input type="hidden" name="coming_soon" value="0">

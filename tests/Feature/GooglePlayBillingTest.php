@@ -48,6 +48,10 @@ class GooglePlayBillingTest extends TestCase
             $table->string('email')->nullable();
         });
         Schema::create('quests', function (Blueprint $table) {
+            $table->boolean('tour_enabled')->default(true);
+            $table->boolean('hints_purchase_enabled')->default(true);
+            $table->boolean('skips_purchase_enabled')->default(true);
+            $table->integer('hints_number')->default(3); $table->integer('skips_number')->default(3);
             $table->id(); $table->boolean('paid'); $table->boolean('published');
         });
         Schema::create('user_quests', function (Blueprint $table) {
@@ -151,6 +155,19 @@ class GooglePlayBillingTest extends TestCase
         $this->assertIsArray($this->verify());
     }
 
+    public function test_disabled_extra_purchases_cannot_start_a_google_checkout(): void
+    {
+        DB::table('games')->insert(['user_id' => 1, 'quest_id' => 5]);
+        DB::table('quests')->update(['hints_purchase_enabled' => false, 'skips_purchase_enabled' => false]);
+        Http::fake();
+        foreach (['hints', 'skips'] as $purpose) {
+            $this->withToken('test-user-token')->postJson('/api/payments/google/intent', ['purpose' => $purpose, 'target_id' => 5])
+                ->assertStatus(403)->assertJsonPath('success', 0);
+        }
+        $this->assertSame(1, DB::table('google_play_purchase_intents')->count());
+        Http::assertNothingSent();
+    }
+
     public function test_disabled_flag_makes_no_google_requests(): void
     {
         config(['google_play.enabled' => false]); Http::fake();
@@ -193,5 +210,23 @@ class GooglePlayBillingTest extends TestCase
         $this->withHeader('Authorization', 'Bearer test-user-token')
             ->postJson('/api/payments/google/intent', ['purpose' => 'quest', 'target_id' => 5])->assertJsonPath('success', 0);
         $this->assertSame(1, DB::table('google_play_purchase_intents')->count());
+    }
+
+    public function test_restricted_quests_cannot_be_bought_using_new_or_existing_intents(): void
+    {
+        config(['quest_access.restricted_ids' => [5], 'quest_access.allowed_user_ids' => [61, 124]]);
+        Http::fake();
+        $this->withHeader('Authorization', 'Bearer test-user-token');
+        foreach (['quest', 'hints', 'skips'] as $purpose) {
+            $this->postJson('/api/payments/google/intent', ['purpose' => $purpose, 'target_id' => 5])
+                ->assertStatus(404)->assertJsonPath('success', 0);
+        }
+        $this->postJson('/api/payments/google/complete', [
+            'purchase_token' => 'test-receipt', 'intent_id' => $this->intent['intent_id'],
+        ])->assertStatus(404)->assertJsonPath('success', 0);
+        $this->assertSame(1, DB::table('google_play_purchase_intents')->count());
+        $this->assertSame(0, DB::table('user_quests')->count());
+        $this->assertSame(0, DB::table('google_play_purchases')->count());
+        Http::assertNothingSent();
     }
 }

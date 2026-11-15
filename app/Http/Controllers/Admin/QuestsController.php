@@ -97,6 +97,10 @@ class QuestsController extends Controller
             'end_point' => 'nullable|string|max:255',
             'skips_number' => 'nullable|integer',
             'hints_number' => 'nullable|integer',
+            'ar' => 'sometimes|boolean',
+            'tour_enabled' => 'sometimes|boolean',
+            'hints_purchase_enabled' => 'sometimes|boolean',
+            'skips_purchase_enabled' => 'sometimes|boolean',
 
             'coming_soon_banner_icon' => 'nullable|string|max:255',
             'coming_soon_additional_image' => 'nullable|string|max:255',
@@ -112,7 +116,7 @@ class QuestsController extends Controller
 
     private function questData(Request $request, array $validated, bool $creating): array
     {
-        return [
+        $data = [
             'title' => $validated['title'],
             'slug' => $validated['slug'],
             'order_number' => $validated['order_number'] ?? 0,
@@ -129,6 +133,7 @@ class QuestsController extends Controller
             'featured' => $request->boolean('featured'),
             'published' => $request->boolean('published'),
             'paid' => $request->boolean('paid'),
+            'ar' => $request->boolean('ar'),
             'coming_soon' => $request->boolean('coming_soon'),
 
             'coming_soon_banner_icon' => $validated['coming_soon_banner_icon'] ?? null,
@@ -141,5 +146,10 @@ class QuestsController extends Controller
             'coming_soon_step_3_text' => $validated['coming_soon_step_3_text'] ?? null,
             'coming_soon_gallery' => $validated['coming_soon_gallery'] ?? null,
         ];
+        foreach (['tour_enabled', 'hints_purchase_enabled', 'skips_purchase_enabled'] as $setting) {
+            if ($request->has($setting)) $data[$setting] = $request->boolean($setting);
+            elseif ($creating) $data[$setting] = true;
+        }
+        return $data;
     }
 }

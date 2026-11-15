@@ -8,7 +8,29 @@ use Illuminate\Support\Facades\URL;
 class Quest extends Model
 {
     protected $guarded = [];
+    protected $attributes = ['tour_enabled' => 1, 'hints_purchase_enabled' => 1, 'skips_purchase_enabled' => 1];
+    protected $casts = ['ar' => 'boolean', 'tour_enabled' => 'boolean', 'hints_purchase_enabled' => 'boolean', 'skips_purchase_enabled' => 'boolean'];
     protected $touches = ['city'];
+
+    public function canPurchaseExtra(string $type): bool
+    {
+        return in_array($type, ['hints', 'skips'], true)
+            && $this->{$type . '_purchase_enabled'} && (int) $this->{$type . '_number'} > 0;
+    }
+
+    public static function isVisibleToUser($questId, $userId = null): bool
+    {
+        return !in_array((int) $questId, config('quest_access.restricted_ids', []), true)
+            || in_array((int) $userId, config('quest_access.allowed_user_ids', []), true);
+    }
+
+    public function scopeVisibleTo($query, $userId = null)
+    {
+        if (!in_array((int) $userId, config('quest_access.allowed_user_ids', []), true)) {
+            $query->whereNotIn($this->qualifyColumn('id'), config('quest_access.restricted_ids', []));
+        }
+        return $query;
+    }
 
     public function getTouchedRelations()
     {
@@ -86,6 +108,7 @@ class Quest extends Model
         $data['mode_id'] = $mode_id;
         $data['mode_text'] = $mode->title;
         $data['slug'] = $this->slug;
+        $data['ar'] = (bool) $this->ar;
 
         return $data;
     }

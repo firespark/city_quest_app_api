@@ -40,16 +40,18 @@ Route::group(['namespace' => 'App\Http\Controllers\Api',], function () {
 
     Route::post('/contacts/send', 'ContactsController@send');
 
-    Route::get('/games/get/{quest_id}', 'GamesController@get');
-    Route::get('/games/next/{quest_id}', 'GamesController@next');
-    Route::post('/games/checkAnswer/{quest_id}', 'GamesController@checkAnswer');
-    Route::get('/games/getHint/{quest_id}', 'GamesController@getHint');
-    Route::post('/games/getSkip/{quest_id}', 'GamesController@getSkip');
-    //Route::post('/games/setMode/{quest_id}', 'GamesController@setMode');
-    Route::post('/games/setFormat/{quest_id}', 'GamesController@setFormat');
-    Route::get('/games/getLevel/{quest_id}/{level}', 'GamesController@getLevel');
-    Route::post('/games/reset/{quest_id}', 'GamesController@reset');
-    Route::post('/games/buy-extras/{id}', 'GamesController@buyExtras');
+    Route::group(['middleware' => [\App\Http\Middleware\EnsureQuestIsVisible::class]], function () {
+        Route::get('/games/get/{quest_id}', 'GamesController@get');
+        Route::get('/games/next/{quest_id}', 'GamesController@next');
+        Route::post('/games/checkAnswer/{quest_id}', 'GamesController@checkAnswer');
+        Route::get('/games/getHint/{quest_id}', 'GamesController@getHint');
+        Route::post('/games/getSkip/{quest_id}', 'GamesController@getSkip');
+        //Route::post('/games/setMode/{quest_id}', 'GamesController@setMode');
+        Route::post('/games/setFormat/{quest_id}', 'GamesController@setFormat');
+        Route::get('/games/getLevel/{quest_id}/{level}', 'GamesController@getLevel');
+        Route::post('/games/reset/{quest_id}', 'GamesController@reset');
+        Route::post('/games/buy-extras/{id}', 'GamesController@buyExtras');
+    });
 
     //Route::get('/modes/', 'ModesController@index');
 

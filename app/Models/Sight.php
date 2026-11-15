@@ -206,6 +206,27 @@ class Sight extends Model
 
     }
 
+    public function getArPoint($status)
+    {
+        if ($status != 1 && $status != 2) {
+            return null;
+        }
+
+        if (!is_numeric($this->latitude) || !is_numeric($this->longitude)
+            || abs((float) $this->latitude) > 90 || abs((float) $this->longitude) > 180) {
+            return null;
+        }
+
+        return [
+            'latitude' => (float) $this->latitude,
+            'longitude' => (float) $this->longitude,
+            'activationRadius' => 10,
+            'direction' => 90,
+            'elevationAngle' => 20,
+            'text' => $this->getUserFriendlyAnswer(2),
+        ];
+    }
+
     public function getPs()
     {
         $content = str_replace('<p>', '', $this->description);

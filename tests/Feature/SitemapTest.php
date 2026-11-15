@@ -80,6 +80,14 @@ class SitemapTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_restricted_test_quests_are_not_in_the_public_sitemap(): void
+    {
+        config(['quest_access.restricted_ids' => [1], 'quest_access.allowed_user_ids' => [61, 124]]);
+        $response = $this->get('/sitemap.xml')->assertOk();
+        $this->assertStringNotContainsString('<loc>https://example.test/quest</loc>', $response->getContent());
+        $this->assertStringContainsString('<loc>https://example.test/soon</loc>', $response->getContent());
+    }
+
     private function entries(string $xml): array
     {
         $document = simplexml_load_string($xml);

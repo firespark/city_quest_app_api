@@ -48,6 +48,7 @@ class Sitemap
         $cities = City::where('published', 1)->whereNotNull('slug')->where('slug', '<>', '')
             ->orderBy('slug')->get(['id', 'slug', 'updated_at', 'created_at']);
         $quests = Quest::whereIn('city_id', $cities->pluck('id'))
+            ->visibleTo()
             ->where(function ($query) {
                 $query->where('published', 1)->orWhere('coming_soon', 1);
             })

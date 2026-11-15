@@ -45,18 +45,30 @@ class Game extends Model
             'city_id',
             'skips_number',
             'hints_number',
-            'finish'
+            'finish',
+            'ar', 'tour_enabled', 'hints_purchase_enabled', 'skips_purchase_enabled'
         )->where('id', $quest_id)->first();
 
-        $levels = Sight::where('quest_id', $quest_id)->count();
+        $steps = Sight::where('quest_id', $quest_id)->orderBy('step')->pluck('step')->map(function ($step) { return (int) $step; })->all();
+        $levels = count($steps);
 
         $data['quest_title'] = $quest->title;
         $data['quest_city_id'] = $quest->city_id;
         $data['quest_city'] = $quest->getCityTitle();
         $data['levels'] = $levels;
+        $data['step_numbers'] = $steps;
+        $data['ar'] = (bool) $quest->ar;
+        $data['ar_point'] = null;
+        // Quest settings determine whether an extra is offered; game counters are the remaining balance.
+        $data['quest_hints_number'] = (int) $quest->hints_number;
+        $data['quest_skips_number'] = (int) $quest->skips_number;
+        $data['tour_enabled'] = (bool) $quest->tour_enabled;
+        $data['hints_purchase_enabled'] = (bool) $quest->hints_purchase_enabled;
+        $data['skips_purchase_enabled'] = (bool) $quest->skips_purchase_enabled;
 
 
         if (!empty($game)) {
+            $game->clampStep();
 
             if ($game->step == 0) {
                 $data['step'] = 0;
@@ -80,6 +92,10 @@ class Game extends Model
 
 
             $step = ($level && $level < $game->step) ? $level : $game->step;
+            if (!in_array((int) $step, $steps, true)) {
+                $previous = array_values(array_filter($steps, function ($candidate) use ($step) { return $candidate <= $step; }));
+                $step = $previous ? end($previous) : reset($steps);
+            }
             $status = ($level && $level < $game->step) ? 2 : $game->status;
 
             if ($game->finished == 1) {
@@ -97,12 +113,18 @@ class Game extends Model
             $mode = Mode::select('title')->where('id', $game->mode_id)->first();
 
             $sight = Sight::where('quest_id', $quest_id)->where('step', $step)->first();
+            $data['ar_point'] = $quest->ar ? $sight->getArPoint($status) : null;
             $sightData = $sight->makeSightData($status, $game->mode_id);
             $tasksData = Task::getTasks($sight->id, $status);
 
             $max_step = $sight->getMaxStep($quest_id);
 
             if ($is_finished && $step == $max_step) {
+                // Reaching the finish completes the game; the finish button only navigates away.
+                if (!$game->finished && (int) $step === (int) $game->step && (int) $game->status === 2) {
+                    $game->finished = 1;
+                    $game->save();
+                }
                 $data['step'] = $step;
                 $data['step_total'] = $game->step;
                 $data['status'] = $status;
@@ -210,6 +232,23 @@ class Game extends Model
 
 
 
+    public function clampStep(): bool
+    {
+        if ((int) $this->step <= 0) return false;
+        $max = (int) Sight::where('quest_id', $this->quest_id)->max('step');
+        $target = min((int) $this->step, $max);
+        if ($target > 0 && !Sight::where('quest_id', $this->quest_id)->where('step', $target)->exists()) {
+            $target = (int) (Sight::where('quest_id', $this->quest_id)->where('step', '<=', $target)->max('step')
+                ?: Sight::where('quest_id', $this->quest_id)->min('step'));
+        }
+        if ($target === (int) $this->step) return false;
+        $this->step = $target;
+        $this->status = $target > 0 && ($this->finished || (int) $this->format_id === 2) ? 2 : 0;
+        if ($target === 0) $this->finished = 0;
+        $this->save();
+        return true;
+    }
+
     public function updateStatus()
     {
 
@@ -226,7 +265,8 @@ class Game extends Model
 
             case 2:
                 $this->status = 0;
-                $this->step++;
+                $this->step = Sight::where('quest_id', $this->quest_id)->where('step', '>', $this->step)
+                    ->orderBy('step')->value('step') ?? $this->step;
                 $this->save();
                 break;
 

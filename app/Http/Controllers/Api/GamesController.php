@@ -9,6 +9,7 @@ use App\Models\Sight;
 use App\Models\Game;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Mail;
 
 class GamesController extends ApiController
@@ -70,6 +71,11 @@ class GamesController extends ApiController
                 ->where('quest_id', $quest_id)
                 ->first();
             if (!empty($game)) {
+                if ($game->clampStep()) {
+                    $this->response->setStatus(409);
+                    $this->response->setError('Маршрут изменился. Перезагрузи приложение, чтобы продолжить с последней доступной достопримечательности.');
+                    return $this->response->responseData();
+                }
 
                 if ($game->status == 2) {
 
@@ -78,7 +84,8 @@ class GamesController extends ApiController
                         $game->save();
                     } else {
                         if ($game->format_id == 2) {
-                            $game->step++;
+                            $game->step = Sight::where('quest_id', $quest_id)->where('step', '>', $game->step)
+                                ->orderBy('step')->value('step') ?? $game->step;
                             $game->status = 2;
 
                             $sight = Sight::where('quest_id', $quest_id)->where('step', $game->step)->first();
@@ -128,6 +135,11 @@ class GamesController extends ApiController
                     ->first();
 
                 if (!empty($game)) {
+                if ($game->clampStep()) {
+                    $this->response->setStatus(409);
+                    $this->response->setError('Маршрут изменился. Перезагрузи приложение, чтобы продолжить с последней доступной достопримечательности.');
+                    return $this->response->responseData();
+                }
 
 
                     $sight = Sight::where('quest_id', $quest_id)->where('step', $game->step)->first();
@@ -178,6 +190,11 @@ class GamesController extends ApiController
             $game = Game::where('user_id', $user_id)->where('quest_id', $quest_id)->first();
 
             if (!empty($game)) {
+                if ($game->clampStep()) {
+                    $this->response->setStatus(409);
+                    $this->response->setError('Маршрут изменился. Перезагрузи приложение, чтобы продолжить с последней доступной достопримечательности.');
+                    return $this->response->responseData();
+                }
 
                 $sight = Sight::select('id')->where('quest_id', $quest_id)->where('step', $game->step)->first();
 
@@ -268,6 +285,11 @@ class GamesController extends ApiController
             $game = Game::where('user_id', $user_id)->where('quest_id', $quest_id)->first();
 
             if (!empty($game)) {
+                if ($game->clampStep()) {
+                    $this->response->setStatus(409);
+                    $this->response->setError('Маршрут изменился. Перезагрузи приложение, чтобы продолжить с последней доступной достопримечательности.');
+                    return $this->response->responseData();
+                }
 
 
                 $gameItem = Gameitem::where('game_id', $game->id)->where('step', $game->step)->first();
@@ -446,30 +468,57 @@ class GamesController extends ApiController
         $user_id = User::autoriseUserByToken($request);
 
         if ($user_id) {
-            $game = Game::where('user_id', $user_id)->where('quest_id', $quest_id)->first();
+            return DB::transaction(function () use ($request, $quest_id, $user_id) {
+                $game = Game::where('user_id', $user_id)->where('quest_id', $quest_id)->lockForUpdate()->first();
 
-            if ($game) {
+                if ($game) {
 
-                $game->format_id = $request->get('format_id');
-                $game->step = 1;
+                    if ((int) $game->step !== 0) {
+                        $this->response->setStatus(403);
+                        $this->response->setError('Формат можно выбрать только перед началом прохождения');
+                        return $this->response->responseData();
+                    }
 
-                if ($game->format_id == 2) {
-                    $game->status = 2;
+                    $format = filter_var($request->input('format_id'), FILTER_VALIDATE_INT);
+                    if (!in_array($format, [1, 2], true)) {
+                        $this->response->setStatus(403);
+                        $this->response->setError('Неверный формат игры');
+                        return $this->response->responseData();
+                    }
+
+                    $quest = Quest::find($quest_id);
+                    if ($format === 2 && !$quest->tour_enabled) {
+                        $this->response->setStatus(403);
+                        $this->response->setError('Режим экскурсии отключён для этого квеста');
+                        return $this->response->responseData();
+                    }
+                    if (!Sight::where('quest_id', $quest_id)->exists()) {
+                        $this->response->setStatus(404);
+                        $this->response->setError('В квесте пока нет достопримечательностей');
+                        return $this->response->responseData();
+                    }
+                    $game->format_id = $format;
+                    $game->step = 1;
+
+                    if ($game->format_id == 2) {
+                        $game->status = 2;
+                    } else {
+                        $game->status = 0;
+                    }
+
+                    if ($game->save()) {
+                        $this->resetGameItemsSkips($game->id);
+                        $data = $game->getData($quest_id, $user_id);
+                        $this->response->setData($data);
+                        $this->response->toggleSuccess();
+                    } else {
+                        $this->response->setStatus(500);
+                    }
                 } else {
-                    $game->status = 0;
+                    $this->response->setStatus(404);
                 }
-
-                if ($game->save()) {
-                    $this->resetGameItemsSkips($game->id);
-                    $data = $game->getData($quest_id, $user_id);
-                    $this->response->setData($data);
-                    $this->response->toggleSuccess();
-                } else {
-                    $this->response->setStatus(500);
-                }
-            } else {
-                $this->response->setStatus(404);
-            }
+                return $this->response->responseData();
+            });
         } else {
             $this->response->setStatus(401);
         }
@@ -489,6 +538,12 @@ class GamesController extends ApiController
     {
         $user_id = User::autoriseUserByToken($request);
 
+        if (!Quest::isVisibleToUser($quest_id, $user_id)) {
+            $this->response->setStatus(404);
+            $this->response->setError('Квест не найден');
+            return $this->response->responseData();
+        }
+
         if ($user_id) {
             $game = Game::where('user_id', $user_id)->where('quest_id', $quest_id)->first();
 
@@ -504,6 +559,12 @@ class GamesController extends ApiController
                     return $this->response->responseData();
                 }
 
+                $quest = Quest::find($quest_id);
+                if (!$quest || !$quest->canPurchaseExtra($type)) {
+                    $this->response->setStatus(403);
+                    $this->response->setError('Покупка дополнительных подсказок или пропусков отключена для этого квеста');
+                    return $this->response->responseData();
+                }
                 $paymentReference = $request->get('invoice_id') ?: $request->get('purchase_token') ?: $request->get('token');
                 $purchase = $this->verifyPurchase(
                     $paymentReference,

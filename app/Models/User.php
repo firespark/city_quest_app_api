@@ -106,6 +106,10 @@ class User extends Authenticatable
 
     public function hasQuestAccess($quest_id)
     {
+        if (!Quest::isVisibleToUser($quest_id, $this->id)) {
+            return false;
+        }
+
         if ($this->role == 1) {
             return true;
         }
