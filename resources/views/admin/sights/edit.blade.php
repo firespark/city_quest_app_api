@@ -58,6 +58,7 @@
             <label class="mb-2">Координаты</label>
             <input type="text" class="form-control" name="latitude" value="{{$sight->latitude}}">
             <input type="text" class="form-control" name="longitude" value="{{$sight->longitude}}">
+            @include('admin.sights.partials.map_link', ['mapSight' => $sight])
         </div>
 
         <div class="mb-3">

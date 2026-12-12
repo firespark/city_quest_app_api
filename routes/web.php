@@ -76,6 +76,10 @@ Route::group(['prefix' => 'admin', 'namespace' => 'App\Http\Controllers\Admin', 
 
     Route::get('/city/{city_id}/quests', 'QuestsController@city')->name('admin.quests.city');
 
+    Route::get('/sights-map', 'SightsMapController@index')->name('admin.sights-map.index');
+    Route::get('/sights-map/data', 'SightsMapController@data')->name('admin.sights-map.data');
+    Route::patch('/sights-map/coordinates', 'SightsMapController@update')->name('admin.sights-map.update');
+
     Route::get('/sights/create/{quest_id?}', 'SightsController@create')->name('admin.sights.create');
 
     Route::get('/sights/trash', 'SightsController@trash')->name('admin.sights.trash');

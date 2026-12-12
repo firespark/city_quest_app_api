@@ -51,6 +51,7 @@
             <label class="mb-2">Координаты</label>
             <input type="text" class="form-control" name="latitude" value="{{ old('latitude') }}">
             <input type="text" class="form-control" name="longitude" value="{{ old('longitude') }}">
+            @include('admin.sights.partials.map_link')
         </div>
 
         <div class="mb-3">

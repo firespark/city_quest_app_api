@@ -2,12 +2,14 @@
 <html>
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Административная панель</title>
 
     <link href="/admin_assets/css/bootstrap.min.css" rel="stylesheet">
     <link href="/admin_assets/css/select2.min.css" rel="stylesheet">
     <link href="/admin_assets/fonts/fontawesome/css/all.css" rel="stylesheet">
     <link href="/admin_assets/css/admin.css?v={{ time() }}" rel="stylesheet">
+    @stack('styles')
 
 </head>
 <body>
@@ -58,5 +60,6 @@
     <script src="/admin_assets/js/bootstrap.bundle.min.js"></script>
     <script src="/admin_assets/js/select2.full.min.js"></script>
     <script src="/admin_assets/js/admin.js?v={{ md5_file(public_path('admin_assets/js/admin.js')) }}"></script>
+    @stack('scripts')
 </body>
 </html>

@@ -20,6 +20,11 @@
             <i class="fas fa-torii-gate"></i> Достопримечательности
         </a>
 
+        <a href="{{ route('admin.sights-map.index') }}"
+            class="list-group-item list-group-item-action {{ request()->routeIs('admin.sights-map.*') ? 'active' : '' }}">
+            <i class="fas fa-map-marked-alt"></i> Карта достопримечательностей
+        </a>
+
         <a href="{{ route('admin.users.index') }}"
             class="list-group-item list-group-item-action {{ request()->routeIs('admin.users.*') ? 'active' : '' }}">
             <i class="fas fa-user-friends"></i> Пользователи
