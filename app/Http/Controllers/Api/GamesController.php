@@ -8,6 +8,7 @@ use App\Models\Quest;
 use App\Models\Sight;
 use App\Models\Game;
 use App\Http\Controllers\Controller;
+use App\Services\QuestAnswer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Mail;
@@ -79,21 +80,15 @@ class GamesController extends ApiController
 
                 if ($game->status == 2) {
 
-                    if ($game->is_finish($quest_id, $game->step, $game->status)) {
+                    $atLastSight = $game->is_finish($quest_id, $game->step, $game->status);
+                    if ($atLastSight && (int) $game->format_id === 2 && !$game->finished) {
                         $game->finished = 1;
                         $game->save();
-                    } else {
+                    } elseif (!$atLastSight) {
                         if ($game->format_id == 2) {
                             $game->step = Sight::where('quest_id', $quest_id)->where('step', '>', $game->step)
                                 ->orderBy('step')->value('step') ?? $game->step;
                             $game->status = 2;
-
-                            $sight = Sight::where('quest_id', $quest_id)->where('step', $game->step)->first();
-                            $max_step = $sight ? $sight->getMaxStep($quest_id) : 0;
-
-                            if ($game->step >= $max_step) {
-                                $game->finished = 1;
-                            }
 
                             $game->save();
                         } else {
@@ -102,7 +97,7 @@ class GamesController extends ApiController
                     }
 
 
-                    $data = $game->getData($quest_id, $user_id);
+                    $data = $game->getData($quest_id, $user_id, null, $atLastSight);
 
                     $this->response->setData($data);
                     $this->response->toggleSuccess();
@@ -123,8 +118,9 @@ class GamesController extends ApiController
     public function checkAnswer(Request $request, $quest_id)
     {
         $quest_answer = $request->get('quest_answer');
-        $task_number = $request->get('answer_number') - 1;
-        if ($quest_answer) {
+        $answerNumber = $request->get('answer_number');
+        if (is_array($quest_answer) && $quest_answer && in_array($answerNumber, [1, 2, '1', '2'], true)) {
+            $task_number = (int) $answerNumber - 1;
 
             $user_id = User::autoriseUserByToken($request);
 
@@ -146,7 +142,7 @@ class GamesController extends ApiController
 
                     if (!empty($sight)) {
 
-                        $answerData = $sight->checkAnswer($quest_answer, $request->get('answer_number'));
+                        $answerData = $sight->checkAnswer($quest_answer, $answerNumber);
 
                         if (!$answerData['errors'] && $game->status == $task_number) {
                             $game->updateStatus();
@@ -179,6 +175,55 @@ class GamesController extends ApiController
         return $this->response->responseData();
 
 
+    }
+
+    public function checkFinishAnswer(Request $request, $quest_id)
+    {
+        $user = User::find(User::autoriseUserByToken($request));
+        if (!$user) {
+            $this->response->setStatus(401);
+            return $this->response->responseData();
+        }
+        if (!$user->hasQuestAccess($quest_id)) {
+            $this->response->setStatus(402);
+            $this->response->setError('Этот тур необходимо приобрести');
+            return $this->response->responseData();
+        }
+
+        return DB::transaction(function () use ($request, $quest_id, $user) {
+            $game = Game::where('user_id', $user->id)->where('quest_id', $quest_id)->lockForUpdate()->first();
+            if (!$game) {
+                $this->response->setStatus(404);
+                return $this->response->responseData();
+            }
+
+            $quest = Quest::findOrFail($quest_id);
+            if ((int) $game->format_id === 2 || $game->clampStep() || (int) $game->step < 1
+                || !$game->is_finish($quest_id, $game->step, $game->status)) {
+                $this->response->setStatus(403);
+                return $this->response->responseData();
+            }
+
+            if (!$game->finished) {
+                $answers = $request->input('quest_answer');
+                if (!is_array($answers)) {
+                    $legacyAnswer = $request->input('answer');
+                    $answers = is_string($legacyAnswer) ? [$legacyAnswer] : [];
+                }
+                $result = QuestAnswer::check($answers, (string) $quest->finish_answer);
+                if ($result['errors']) {
+                    $this->response->setData($result);
+                    $this->response->toggleSuccess();
+                    return $this->response->responseData();
+                }
+                $game->finished = 1;
+                $game->save();
+            }
+
+            $this->response->setData($game->getData($quest_id, $user->id));
+            $this->response->toggleSuccess();
+            return $this->response->responseData();
+        });
     }
 
     public function getHint(Request $request, $quest_id)
@@ -329,9 +374,6 @@ class GamesController extends ApiController
                             $gameItem->skip_comment_2 = $comment;
                             $game->status = 2;
                             break;
-                    }
-                    if ($game->is_finish($quest_id, $game->step, $game->status)) {
-                        $game->finished = 1;
                     }
                     $game->skips_number--;
 
@@ -492,13 +534,14 @@ class GamesController extends ApiController
                         $this->response->setError('Режим экскурсии отключён для этого квеста');
                         return $this->response->responseData();
                     }
-                    if (!Sight::where('quest_id', $quest_id)->exists()) {
+                    $firstStep = Sight::where('quest_id', $quest_id)->min('step');
+                    if ($firstStep === null) {
                         $this->response->setStatus(404);
                         $this->response->setError('В квесте пока нет достопримечательностей');
                         return $this->response->responseData();
                     }
                     $game->format_id = $format;
-                    $game->step = 1;
+                    $game->step = $firstStep;
 
                     if ($game->format_id == 2) {
                         $game->status = 2;

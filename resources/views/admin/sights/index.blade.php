@@ -11,7 +11,9 @@
               </div>
               <div class="mb-4">
                 <a href="{{route('admin.sights.create', ['quest_id' => (isset($quest)) ? $quest->id : ''])}}" class="btn btn-primary">Добавить достопримечательность</a>
+                <a href="{{route('admin.sights.trash')}}" class="btn btn-outline-secondary">Корзина</a>
               </div>
+              @include('admin.alerts')
                 <div class="table-responsive">
                   <table class="table table-bordered table-hover">
                     <thead>
@@ -35,19 +37,8 @@
                         <td>{{$sight->quest->title}}</td>
                         <td>{{$sight->step}}</td>
                         <td>
-                          <div class="d-flex">
-                            <a href="/admin/sights/{{$sight->id}}/edit"><i class="far fa-edit"></i></a>&nbsp;
-                            <form method="post" action="{{ route('admin.sights.destroy', $sight->id) }}">
-                            @csrf
-                            <input name="_method" type="hidden" value="delete">
-
-                            <button onclick="return confirm('Вы уверены, что хотите удалить этот элемент?')" class="delete-button" type="submit">
-                              <i class="fas fa-times-circle"></i>
-                            </button>
-                            </form>
-                          </div>
-                            
-                         
+                          <a href="{{ route('admin.sights.edit', $sight->id) }}" aria-label="Редактировать"><i class="far fa-edit"></i></a>
+                          @include('admin._trash_button', ['action' => route('admin.sights.destroy', $sight->id)])
                         </td>
                       </tr>
                       @endforeach

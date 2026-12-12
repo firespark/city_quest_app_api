@@ -3,13 +3,17 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\URL;
 
 class Quest extends Model
 {
+    use SoftDeletes;
+
     protected $guarded = [];
+    protected $hidden = ['finish_answer'];
     protected $attributes = ['tour_enabled' => 1, 'hints_purchase_enabled' => 1, 'skips_purchase_enabled' => 1];
-    protected $casts = ['ar' => 'boolean', 'tour_enabled' => 'boolean', 'hints_purchase_enabled' => 'boolean', 'skips_purchase_enabled' => 'boolean'];
+    protected $casts = ['tour_enabled' => 'boolean', 'hints_purchase_enabled' => 'boolean', 'skips_purchase_enabled' => 'boolean'];
     protected $touches = ['city'];
 
     public function canPurchaseExtra(string $type): bool
@@ -30,6 +34,11 @@ class Quest extends Model
             $query->whereNotIn($this->qualifyColumn('id'), config('quest_access.restricted_ids', []));
         }
         return $query;
+    }
+
+    public function scopePaid($query)
+    {
+        return $query->where($this->qualifyColumn('paid'), 1);
     }
 
     public function getTouchedRelations()
@@ -108,7 +117,6 @@ class Quest extends Model
         $data['mode_id'] = $mode_id;
         $data['mode_text'] = $mode->title;
         $data['slug'] = $this->slug;
-        $data['ar'] = (bool) $this->ar;
 
         return $data;
     }

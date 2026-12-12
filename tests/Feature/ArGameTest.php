@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Game;
 use App\Models\Sight;
+use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -21,13 +22,25 @@ class ArGameTest extends TestCase
         ]);
         DB::purge('sqlite');
         Schema::create('quests', function (Blueprint $table) {
+            $table->softDeletes();
+            $table->timestamps();
             $table->boolean('tour_enabled')->default(true);
             $table->boolean('hints_purchase_enabled')->default(true);
             $table->boolean('skips_purchase_enabled')->default(true);
             $table->id(); $table->string('title'); $table->integer('city_id')->nullable();
-            $table->boolean('ar')->default(false); $table->boolean('paid')->default(false);
+            $table->boolean('paid')->default(false);
+            $table->boolean('published')->default(true);
+            $table->boolean('coming_soon')->default(false);
+            $table->integer('order_number')->default(0);
+            $table->string('image')->nullable();
+            $table->string('slug')->nullable();
             $table->integer('skips_number')->default(3); $table->integer('hints_number')->default(3);
             $table->text('finish')->nullable();
+            $table->text('finish_question')->nullable();
+            $table->string('finish_answer')->nullable();
+        });
+        Schema::create('cities', function (Blueprint $table) {
+            $table->id(); $table->string('title'); $table->timestamps();
         });
         Schema::create('games', function (Blueprint $table) {
             $table->id(); $table->integer('quest_id'); $table->integer('user_id');
@@ -38,15 +51,22 @@ class ArGameTest extends TestCase
             $table->timestamps();
         });
         Schema::create('sights', function (Blueprint $table) {
+            $table->softDeletes();
+            $table->timestamps();
             $table->id(); $table->integer('quest_id'); $table->integer('step'); $table->string('title');
             $table->string('answer1'); $table->string('answer2');
+            $table->text('answer2_explanation')->nullable();
             $table->string('latitude')->nullable(); $table->string('longitude')->nullable();
+            $table->text('ar_instruction')->nullable();
             $table->string('image')->nullable(); $table->string('address')->nullable();
             $table->text('description')->nullable();
         });
         Schema::create('modes', function (Blueprint $table) { $table->id(); $table->string('title'); });
         Schema::create('users', function (Blueprint $table) {
             $table->id(); $table->string('token'); $table->boolean('active'); $table->integer('role')->default(0);
+        });
+        Schema::create('user_quests', function (Blueprint $table) {
+            $table->integer('user_id'); $table->integer('quest_id');
         });
         Schema::create('gameitems', function (Blueprint $table) {
             $table->id(); $table->integer('game_id'); $table->integer('step');
@@ -60,7 +80,8 @@ class ArGameTest extends TestCase
             $table->text('text')->nullable(); $table->string('image')->nullable();
             $table->integer('image_width')->nullable(); $table->integer('image_height')->nullable();
         });
-        DB::table('quests')->insert(['id' => 1, 'title' => 'AR quest', 'ar' => true]);
+        DB::table('quests')->insert(['id' => 1, 'title' => 'AR quest',
+            'finish_question' => 'Финальная загадка', 'finish_answer' => 'дом']);
         DB::table('games')->insert(['id' => 1, 'quest_id' => 1, 'user_id' => 1]);
         DB::table('users')->insert(['id' => 1, 'token' => hash('sha256', 'ar-test-user'), 'active' => true]);
         DB::table('modes')->insert(['id' => 1, 'title' => 'Game']);
@@ -68,7 +89,7 @@ class ArGameTest extends TestCase
             ['id' => 1, 'quest_id' => 1, 'step' => 1, 'title' => 'First', 'answer1' => 'башня', 'answer2' => 'фонарь,светильник', 'latitude' => '42.1', 'longitude' => '45.2'],
             ['id' => 2, 'quest_id' => 1, 'step' => 2, 'title' => 'Second', 'answer1' => 'мост', 'answer2' => 'кот|дом', 'latitude' => '41.8', 'longitude' => '44.9'],
         ]);
-        DB::table('tasks')->insert(['sight_id' => 1, 'type' => 2, 'text' => 'Original second question']);
+        DB::table('tasks')->insert(['sight_id' => 1, 'type' => 2, 'text' => null]);
     }
 
     protected function tearDown(): void
@@ -118,13 +139,129 @@ class ArGameTest extends TestCase
         $this->assertEquals(0, Game::find(1)->status);
     }
 
-    public function test_reaching_the_finish_saves_completion_without_a_separate_next_request(): void
+    public function test_reaching_the_last_sight_never_completes_the_quest_before_the_final_answer(): void
     {
         DB::table('games')->update(['step' => 2, 'status' => 1]);
         $this->withToken('ar-test-user')->postJson('/api/games/checkAnswer/1', [
             'answer_number' => 2, 'quest_answer' => ['кот', 'дом'],
-        ])->assertJsonPath('success', 1)->assertJsonPath('data.finish', true);
+        ])->assertJsonPath('success', 1)->assertJsonPath('data.finish', false);
+        $this->assertEquals(0, Game::find(1)->finished);
+    }
+
+    private function enableFinishQuestion(): void
+    {
+        DB::table('quests')->update([
+            'finish_question' => 'Что объединяет эти ответы?',
+            'finish_answer' => 'тёплый,уютный|дом,здание',
+            'finish' => '<p>Квест пройден!</p>',
+        ]);
+    }
+
+    public function test_last_sight_opens_final_question_only_on_next_and_lists_explained_answers_in_route_order(): void
+    {
+        $this->enableFinishQuestion();
+        DB::table('sights')->where('id', 1)->update(['answer2_explanation' => 'Первое объяснение']);
+        DB::table('sights')->where('id', 2)->update(['step' => 5, 'answer2_explanation' => 'Последнее объяснение']);
+        foreach ([null, '', " \n\t"] as $index => $explanation) {
+            DB::table('sights')->insert([
+                'quest_id' => 1, 'step' => $index + 2, 'title' => 'Промежуточная точка',
+                'answer1' => 'мост', 'answer2' => 'лишний ответ', 'answer2_explanation' => $explanation,
+            ]);
+        }
+        DB::table('games')->update(['step' => 5, 'status' => 1]);
+        $response = $this->withToken('ar-test-user')->postJson('/api/games/checkAnswer/1', [
+            'answer_number' => 2, 'quest_answer' => ['кот', 'дом'],
+        ]);
+        $response->assertJsonPath('success', 1)
+            ->assertJsonPath('data.finish', false)
+            ->assertJsonPath('data.finish_content', null)
+            ->assertJsonPath('data.finish_question', null);
+        $next = $this->getJson('/api/games/next/1');
+        $next->assertJsonPath('data.finish', false)
+            ->assertJsonPath('data.finish_question.text', 'Что объединяет эти ответы?')
+            ->assertJsonPath('data.finish_question.inputs', 2)
+            ->assertJsonPath('data.finish_question.answers', ['фонарь', 'кот дом']);
+        $this->assertArrayNotHasKey('finish_answer', $next->json('data'));
+        $this->assertArrayNotHasKey('finish_answer_display', $next->json('data'));
+        $this->assertEquals(0, Game::find(1)->finished);
+    }
+
+    public function test_tour_completes_after_the_last_sight_without_the_quest_riddle(): void
+    {
+        $this->enableFinishQuestion();
+        DB::table('cities')->insert(['id' => 1, 'title' => 'Test city']);
+        DB::table('quests')->update(['city_id' => 1]);
+        DB::table('games')->update(['step' => 1, 'status' => 2, 'format_id' => 2]);
+        $this->withToken('ar-test-user')->getJson('/api/games/next/1')
+            ->assertJsonPath('data.step', 2)->assertJsonPath('data.finish', false)
+            ->assertJsonPath('data.finish_question', null);
+        $this->getJson('/api/quests/all/1')->assertJsonPath('data.0.status', 'in_progress');
+        foreach (app('router')->getRoutes() as $route) $route->controller = null;
+        $this->postJson('/api/games/checkFinishAnswer/1', ['quest_answer' => ['тёплый', 'дом']])
+            ->assertJsonPath('status', 403);
+        $this->assertEquals(0, Game::find(1)->finished);
+
+        foreach (['/api/games/next/1', '/api/games/get/1'] as $path) {
+            foreach (app('router')->getRoutes() as $route) $route->controller = null;
+            $response = $this->getJson($path)
+                ->assertJsonPath('success', 1)
+                ->assertJsonPath('data.step', 2)
+                ->assertJsonPath('data.finish', true)
+                ->assertJsonPath('data.finish_question', null)
+                ->assertJsonPath('data.finish_content', null)
+                ->assertJsonPath('data.finish_explanations', []);
+            $this->assertArrayNotHasKey('finish_answer_display', $response->json('data'));
+        }
         $this->assertEquals(1, Game::find(1)->finished);
+        foreach (app('router')->getRoutes() as $route) $route->controller = null;
+        $this->getJson('/api/quests/all/1')->assertJsonPath('data.0.status', 'finished');
+    }
+
+    public function test_skipping_the_last_sight_task_does_not_skip_the_finish_question(): void
+    {
+        $this->enableFinishQuestion();
+        DB::table('games')->update(['step' => 2, 'status' => 1]);
+        $this->withToken('ar-test-user')->postJson('/api/games/getSkip/1', ['reason_id' => 1])
+            ->assertJsonPath('success', 1)->assertJsonPath('data.finish', false);
+        $this->assertEquals(0, Game::find(1)->finished);
+    }
+
+    public function test_only_the_correct_finish_answer_completes_the_game(): void
+    {
+        $this->enableFinishQuestion();
+        DB::table('games')->update(['step' => 2, 'status' => 2]);
+        $this->withToken('ar-test-user')->postJson('/api/games/checkFinishAnswer/1', [
+            'quest_answer' => ['уютный', 'неверно'],
+        ])->assertJsonPath('success', 1)->assertJsonPath('data.errors', 1)
+            ->assertJsonPath('data.inputResults', [1, 0]);
+        $this->assertEquals(0, Game::find(1)->finished);
+
+        foreach (app('router')->getRoutes() as $route) $route->controller = null;
+        $this->postJson('/api/games/checkFinishAnswer/1', [
+            'quest_answer' => ['здание', '  УЮТНЫЙ  '],
+        ])->assertJsonPath('success', 1)->assertJsonPath('data.finish', true)
+            ->assertJsonPath('data.finish_question', null)
+            ->assertJsonPath('data.finish_answer_display', 'тёплый дом')
+            ->assertJsonPath('data.finish_content.0', 'Квест пройден!');
+        $this->assertEquals(1, Game::find(1)->finished);
+        $this->assertTrue($this->data()['finish']);
+    }
+
+    public function test_final_answer_cannot_complete_the_game_before_reaching_the_finish(): void
+    {
+        $this->enableFinishQuestion();
+        DB::table('games')->update(['step' => 1, 'status' => 2]);
+        $this->withToken('ar-test-user')->postJson('/api/games/checkFinishAnswer/1', ['quest_answer' => ['уютный', 'здание']])
+            ->assertJsonPath('success', 0)->assertJsonPath('status', 403);
+        $this->assertEquals(0, Game::find(1)->finished);
+    }
+
+    public function test_enabling_a_finish_question_does_not_reopen_completed_games(): void
+    {
+        $this->enableFinishQuestion();
+        DB::table('games')->update(['step' => 2, 'status' => 2, 'finished' => 1]);
+        $this->assertTrue($this->data()['finish']);
+        $this->assertNull($this->data()['finish_question']);
     }
 
     public function test_stale_game_actions_cannot_apply_to_a_different_sight_after_clamping(): void
@@ -150,8 +287,30 @@ class ArGameTest extends TestCase
             ->assertJsonPath('data.step', 3)->assertJsonPath('data.step_numbers', [1, 3]);
         DB::table('games')->update(['status' => 2]);
         foreach (app('router')->getRoutes() as $route) $route->controller = null;
-        $this->getJson('/api/games/next/1')->assertJsonPath('success', 1)->assertJsonPath('data.finish', true);
-        $this->assertEquals(1, Game::find(1)->finished);
+        $this->getJson('/api/games/next/1')->assertJsonPath('success', 1)->assertJsonPath('data.finish', false)
+            ->assertJsonPath('data.finish_question.text', 'Финальная загадка');
+        $this->assertEquals(0, Game::find(1)->finished);
+    }
+
+    public function test_archived_sights_keep_their_tasks_and_are_skipped_until_restored(): void
+    {
+        $this->actingAs(User::find(1)->forceFill(['role' => 1]));
+        $this->delete('/admin/sights/1')->assertRedirect(route('admin.sights.quest', 1));
+        $this->assertSoftDeleted('sights', ['id' => 1]);
+        $this->assertDatabaseHas('tasks', ['sight_id' => 1]);
+        $this->get('/admin/sights/trash')->assertOk()->assertSee('First');
+
+        DB::table('games')->where('id', 1)->update(['step' => 0]);
+        $this->withToken('ar-test-user')->postJson('/api/games/setFormat/1', ['format_id' => 1])
+            ->assertJsonPath('success', 1)->assertJsonPath('data.step', 2)->assertJsonPath('data.step_numbers', [2]);
+
+        $this->delete('/admin/sights/2')->assertRedirect(route('admin.sights.quest', 1));
+        $this->getJson('/api/games/get/1')->assertJsonPath('status', 404);
+        $this->assertDatabaseHas('games', ['id' => 1, 'step' => 2]);
+
+        $this->patch('/admin/sights/1/restore')->assertRedirect(route('admin.sights.trash'));
+        $this->assertDatabaseHas('sights', ['id' => 1, 'deleted_at' => null, 'step' => 1]);
+        $this->assertDatabaseHas('tasks', ['sight_id' => 1]);
     }
 
     public function test_disabling_excursions_prevents_starting_a_tour_without_changing_progress(): void
@@ -199,7 +358,7 @@ class ArGameTest extends TestCase
     public function test_ar_inscription_is_not_sent_before_question_two(): void
     {
         $data = $this->data();
-        $this->assertTrue($data['ar']);
+        $this->assertArrayNotHasKey('ar', $data);
         $this->assertNull($data['ar_point']);
         $this->assertNull($data['answer2']);
         $this->assertNull($data['task2']);
@@ -216,6 +375,7 @@ class ArGameTest extends TestCase
         $this->assertSame(10, $data['ar_point']['activationRadius']);
         $this->assertArrayNotHasKey('testLocation', $data['ar_point']);
         $this->assertSame('фонарь', $data['ar_point']['text']);
+        $this->assertNull($data['ar_point']['instruction']);
         $this->assertNull($data['answer2']);
         $this->assertEquals(1, $data['inputs2']);
         $this->assertSame('42.1', Sight::find(1)->latitude);
@@ -227,23 +387,23 @@ class ArGameTest extends TestCase
 
     public function test_other_sights_use_saved_coordinates_and_support_multiple_answer_fields(): void
     {
+        DB::table('sights')->where('id', 2)->update(['ar_instruction' => 'Ищи надпись у башни.']);
         DB::table('games')->update(['step' => 2, 'status' => 1]);
         $data = $this->data();
         $this->assertSame(41.8, $data['ar_point']['latitude']);
         $this->assertSame(44.9, $data['ar_point']['longitude']);
         $this->assertArrayNotHasKey('testLocation', $data['ar_point']);
         $this->assertSame('кот дом', $data['ar_point']['text']);
+        $this->assertSame('Ищи надпись у башни.', $data['ar_point']['instruction']);
         $this->assertEquals(2, $data['inputs2']);
-        DB::table('sights')->where('id', 2)->update(['latitude' => null]);
-        $this->assertNull($this->data()['ar_point']);
     }
 
-    public function test_non_ar_quests_keep_the_original_second_question(): void
+    public function test_an_optional_second_question_replaces_the_ar_point(): void
     {
         DB::table('games')->update(['status' => 1]);
-        DB::table('quests')->update(['ar' => false]);
+        DB::table('tasks')->where('type', 2)->update(['text' => 'Original second question']);
         $data = $this->data();
-        $this->assertFalse($data['ar']);
+        $this->assertArrayNotHasKey('ar', $data);
         $this->assertNull($data['ar_point']);
         $this->assertSame(['Original second question'], $data['task2']['tasks'][0]['text']);
     }
@@ -269,6 +429,7 @@ class ArGameTest extends TestCase
     public function test_legacy_client_still_receives_the_original_question_two_for_an_ar_quest(): void
     {
         DB::table('games')->update(['status' => 1]);
+        DB::table('tasks')->where('type', 2)->update(['text' => 'Original second question']);
         DB::table('tasks')->where('type', 2)->update([
             'image' => '/test/question-two.jpg', 'image_width' => 640, 'image_height' => 480,
         ]);
@@ -286,7 +447,8 @@ class ArGameTest extends TestCase
             ->assertJsonPath('data.sight_latitude', '42.1')->assertJsonPath('data.sight_longitude', '45.2');
 
         $this->getJson('/api/games/getHint/1')->assertOk()->assertJsonPath('success', 1)
-            ->assertJsonPath('data.sight_hint2.text', ['Original second hint'])
+            ->assertJsonPath('data.sight_hint2.text', ['фонарь'])
+            ->assertJsonPath('data.sight_hint2.is_custom', false)
             ->assertJsonPath('data.hints_number', 2)
             ->assertJsonPath('data.task2.tasks.0.text', ['Original second question']);
 
@@ -298,22 +460,21 @@ class ArGameTest extends TestCase
             ->assertJsonPath('data.step', 2)->assertJsonPath('data.status', 0);
     }
 
-    public function test_ar_does_not_change_any_legacy_game_fields_at_any_question_stage(): void
+    public function test_feature_flags_are_absent_at_every_question_stage(): void
     {
         foreach ([[1, 0], [1, 1], [1, 2], [2, 2]] as [$step, $status]) {
             DB::table('games')->update(['step' => $step, 'status' => $status]);
-            DB::table('quests')->update(['ar' => false]);
-            $ordinary = $this->data();
-            DB::table('quests')->update(['ar' => true]);
-            $ar = $this->data();
-            unset($ordinary['ar'], $ordinary['ar_point'], $ar['ar'], $ar['ar_point']);
-            $this->assertSame($ordinary, $ar, "Legacy fields changed at step {$step}, status {$status}");
+            $data = $this->data();
+            $this->assertArrayNotHasKey('ar', $data);
+            $this->assertArrayNotHasKey('finish_question_enabled', $data);
+            $this->assertSame($status !== 0, $data['ar_point'] !== null);
         }
     }
 
     public function test_legacy_client_can_skip_question_two_without_ar_or_location_data(): void
     {
         DB::table('games')->update(['status' => 1]);
+        DB::table('tasks')->where('type', 2)->update(['text' => 'Original second question']);
         $this->withToken('ar-test-user')->postJson('/api/games/getSkip/1', ['reason_id' => 1])
             ->assertOk()->assertJsonPath('success', 1)->assertJsonPath('data.status', 2)
             ->assertJsonPath('data.skips_number', 2)->assertJsonPath('data.answer2', 'фонарь')
@@ -355,6 +516,123 @@ class ArGameTest extends TestCase
             $this->assertEquals(2, DB::table('gameitems')->value('skip1'));
             $this->assertEquals(1, DB::table('gameitems')->value('hint1'));
         }
+    }
+
+    public function test_automatic_hints_reveal_the_matching_answer_only_after_use(): void
+    {
+        DB::table('sights')->where('id', 1)->update([
+            'answer1' => 'башня,башенка|дом,здание',
+            'answer2' => 'фонарь,светильник|кот,кошка',
+        ]);
+        foreach ([0 => 'башня дом', 1 => 'фонарь кот'] as $status => $answer) {
+            DB::table('games')->update(['status' => $status, 'hints_number' => 3]);
+            DB::table('gameitems')->delete();
+            $field = 'sight_hint' . ($status + 1);
+            $other = 'sight_hint' . (2 - $status);
+            $this->freshGameRequest('/api/games/get/1')->assertOk()
+                ->assertJsonPath("data.{$field}", null)->assertJsonPath('data.show_hint', true);
+            $expected = ['image' => null, 'image_width' => null, 'image_height' => null, 'text' => [$answer], 'is_custom' => false];
+            $this->freshGameRequest('/api/games/getHint/1')->assertOk()->assertJsonPath('success', 1)
+                ->assertJsonPath("data.{$field}", $expected)->assertJsonPath("data.{$other}", null)
+                ->assertJsonPath('data.show_hint', false)->assertJsonPath('data.hints_number', 2);
+            $this->freshGameRequest('/api/games/get/1')->assertOk()->assertJsonPath("data.{$field}", $expected);
+            $this->freshGameRequest('/api/games/getHint/1')->assertOk()->assertJsonPath('success', 0);
+            $this->assertEquals(2, Game::find(1)->hints_number);
+        }
+        $this->assertSame(0, DB::table('tasks')->whereIn('type', [3, 4])->count());
+    }
+
+    public function test_legacy_custom_hints_are_ignored_for_both_questions(): void
+    {
+        foreach ([0 => 'башня', 1 => 'фонарь'] as $status => $answer) {
+            DB::table('games')->update(['status' => $status, 'hints_number' => 3]);
+            DB::table('gameitems')->delete();
+            DB::table('tasks')->insert([
+                'sight_id' => 1, 'type' => $status + 3, 'text' => 'Old custom hint',
+                'image' => '/hint.png', 'image_width' => 640, 'image_height' => 480,
+            ]);
+            $field = 'sight_hint' . ($status + 1);
+            $this->freshGameRequest('/api/games/getHint/1')->assertOk()
+                ->assertJsonPath('success', 1)
+                ->assertJsonPath("data.{$field}.text", [$answer])
+                ->assertJsonPath("data.{$field}.is_custom", false)
+                ->assertJsonPath("data.{$field}.image", null);
+        }
+    }
+
+    public function test_explanations_are_ordered_and_only_revealed_after_the_correct_finish_answer(): void
+    {
+        $this->enableFinishQuestion();
+        DB::table('sights')->where('id', 2)->update(['answer2_explanation' => 'Второе объяснение']);
+        DB::table('sights')->where('id', 1)->update(['answer2_explanation' => 'Первое объяснение']);
+        DB::table('games')->update(['step' => 2, 'status' => 2]);
+        $this->assertSame([], (new Game)->getData(1, 1, null, true)['finish_explanations']);
+        $this->withToken('ar-test-user')->postJson('/api/games/checkFinishAnswer/1', [
+            'quest_answer' => ['wrong'],
+        ])->assertJsonPath('data.errors', 2);
+        $this->assertSame([], $this->data()['finish_explanations']);
+        foreach (app('router')->getRoutes() as $route) $route->controller = null;
+        $this->postJson('/api/games/checkFinishAnswer/1', ['quest_answer' => ['уютный', 'дом']])
+            ->assertJsonPath('data.finish', true)->assertJsonPath('data.finish_explanations', [
+                ['answer' => 'фонарь', 'explanation' => 'Первое объяснение'],
+                ['answer' => 'кот дом', 'explanation' => 'Второе объяснение'],
+            ]);
+        DB::table('sights')->where('id', 1)->update(['answer2_explanation' => '  ']);
+        $this->assertSame([['answer' => 'кот дом', 'explanation' => 'Второе объяснение']], $this->data()['finish_explanations']);
+        DB::table('sights')->update(['answer2_explanation' => null]);
+        $this->assertSame([], $this->data()['finish_explanations']);
+    }
+
+    public function test_second_question_image_selects_question_mode_and_empty_content_restores_ar(): void
+    {
+        DB::table('games')->update(['status' => 1]);
+        DB::table('tasks')->where('type', 2)->update(['image' => '/question.png']);
+        $this->freshGameRequest('/api/games/get/1')->assertJsonPath('data.ar_point', null)
+            ->assertJsonPath('data.task2.tasks.0.image', url('/img/question.png'));
+        DB::table('tasks')->where('type', 2)->update(['image' => null, 'text' => '   ']);
+        $this->freshGameRequest('/api/games/get/1')->assertJsonPath('data.task2.tasks', [])
+            ->assertJsonPath('data.ar_point.latitude', 42.1);
+        DB::table('tasks')->where('type', 2)->delete();
+        $this->freshGameRequest('/api/games/get/1')->assertJsonPath('data.task2.tasks', [])
+            ->assertJsonPath('data.ar_point.text', 'фонарь');
+    }
+
+    public function test_both_sight_answers_treat_e_and_yo_as_equivalent_in_either_case(): void
+    {
+        foreach ([1, 2] as $answerNumber) {
+            foreach ([['ёлка', 'елка'], ['елка', 'ёлка'], ['ЁЛКА', 'елка'], ['ЕЛКА', 'ЁЛКА']] as [$expected, $submitted]) {
+                DB::table('sights')->where('id', 1)->update(['answer' . $answerNumber => $expected]);
+                DB::table('games')->update(['step' => 1, 'status' => $answerNumber - 1]);
+                foreach (app('router')->getRoutes() as $route) $route->controller = null;
+                $this->withToken('ar-test-user')->postJson('/api/games/checkAnswer/1', [
+                    'answer_number' => $answerNumber, 'quest_answer' => [$submitted],
+                ])->assertOk()->assertJsonPath('success', 1)
+                    ->assertJsonPath('data.errors', 0)->assertJsonPath('data.inputResults', [1])
+                    ->assertJsonPath('data.status', $answerNumber);
+            }
+        }
+    }
+
+    public function test_finish_answer_treats_e_and_yo_as_equivalent_without_changing_display_text(): void
+    {
+        foreach ([['ёлка', 'елка'], ['елка', 'ёлка'], ['ЁЛКА', 'елка'], ['ЕЛКА', 'ЁЛКА']] as [$expected, $submitted]) {
+            DB::table('quests')->update(['finish_answer' => $expected]);
+            DB::table('games')->update(['step' => 2, 'status' => 2, 'finished' => 0]);
+            foreach (app('router')->getRoutes() as $route) $route->controller = null;
+            $this->withToken('ar-test-user')->postJson('/api/games/checkFinishAnswer/1', [
+                'quest_answer' => [$submitted],
+            ])->assertOk()->assertJsonPath('success', 1)->assertJsonPath('data.finish', true)
+                ->assertJsonPath('data.finish_answer_display', $expected);
+            $this->assertEquals(1, Game::find(1)->finished);
+        }
+    }
+
+    private function freshGameRequest(string $uri)
+    {
+        // Route controller instances persist between test requests, unlike PHP hosting requests.
+        $route = app('router')->getRoutes()->match(\Illuminate\Http\Request::create($uri, 'GET'));
+        $route->controller = null;
+        return $this->withToken('ar-test-user')->getJson($uri);
     }
 
     public function test_invalid_formats_cannot_start_a_game(): void

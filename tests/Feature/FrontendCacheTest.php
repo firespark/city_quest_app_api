@@ -46,6 +46,7 @@ class FrontendCacheTest extends TestCase
             });
         }
         Schema::create('quests', function (Blueprint $table) {
+            $table->softDeletes();
             $table->id();
             $table->unsignedBigInteger('city_id');
             $table->string('slug');

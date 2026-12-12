@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\QuestAnswer;
 use Illuminate\Database\Eloquent\Model;
 
 class Game extends Model
@@ -36,7 +37,7 @@ class Game extends Model
         });
     }
 
-    public function getData($quest_id, $user_id, $level = null)
+    public function getData($quest_id, $user_id, $level = null, bool $showFinishQuestion = false)
     {
         $game = static::where('user_id', $user_id)->where('quest_id', $quest_id)->first();
 
@@ -46,7 +47,8 @@ class Game extends Model
             'skips_number',
             'hints_number',
             'finish',
-            'ar', 'tour_enabled', 'hints_purchase_enabled', 'skips_purchase_enabled'
+            'finish_question', 'finish_answer',
+            'tour_enabled', 'hints_purchase_enabled', 'skips_purchase_enabled'
         )->where('id', $quest_id)->first();
 
         $steps = Sight::where('quest_id', $quest_id)->orderBy('step')->pluck('step')->map(function ($step) { return (int) $step; })->all();
@@ -57,8 +59,10 @@ class Game extends Model
         $data['quest_city'] = $quest->getCityTitle();
         $data['levels'] = $levels;
         $data['step_numbers'] = $steps;
-        $data['ar'] = (bool) $quest->ar;
         $data['ar_point'] = null;
+        $data['finish_question'] = null;
+        $data['finish_content'] = null;
+        $data['finish_explanations'] = [];
         // Quest settings determine whether an extra is offered; game counters are the remaining balance.
         $data['quest_hints_number'] = (int) $quest->hints_number;
         $data['quest_skips_number'] = (int) $quest->skips_number;
@@ -98,32 +102,39 @@ class Game extends Model
             }
             $status = ($level && $level < $game->step) ? 2 : $game->status;
 
-            if ($game->finished == 1) {
-                $is_finished = true;
-
-                // $anySight = Sight::where('quest_id', $quest_id)->first();
-                // if ($anySight) {
-                //     $max_step = $anySight->getMaxStep($quest_id);
-                //     $step = $max_step;
-                // }
-            } else {
-                $is_finished = static::is_finish($quest_id, $step, $status);
-            }
-
             $mode = Mode::select('title')->where('id', $game->mode_id)->first();
 
             $sight = Sight::where('quest_id', $quest_id)->where('step', $step)->first();
-            $data['ar_point'] = $quest->ar ? $sight->getArPoint($status) : null;
             $sightData = $sight->makeSightData($status, $game->mode_id);
             $tasksData = Task::getTasks($sight->id, $status);
+            $data['ar_point'] = empty($tasksData['task2']['tasks']) ? $sight->getArPoint($status) : null;
 
-            $max_step = $sight->getMaxStep($quest_id);
+            $atFinish = (int) $step === end($steps) && ($game->finished || (int) $status === 2);
+            $isTour = (int) $game->format_id === 2;
+            if ($atFinish && ($game->finished || ($showFinishQuestion && !$isTour))) {
+                if (!$isTour) {
+                    $explainedSights = Sight::where('quest_id', $quest_id)
+                        ->whereNotNull('answer2_explanation')
+                        ->orderBy('step')->orderBy('id')
+                        ->get(['answer2', 'answer2_explanation'])
+                        ->filter(fn (Sight $item) => filled($item->answer2_explanation));
 
-            if ($is_finished && $step == $max_step) {
-                // Reaching the finish completes the game; the finish button only navigates away.
-                if (!$game->finished && (int) $step === (int) $game->step && (int) $game->status === 2) {
-                    $game->finished = 1;
-                    $game->save();
+                    if (!$game->finished) {
+                        $answers = $explainedSights->map(fn (Sight $item) => $item->getUserFriendlyAnswer(2))
+                            ->filter(fn (string $answer) => $answer !== '')->values()->all();
+                        $data['finish_question'] = [
+                            'text' => $quest->finish_question,
+                            'answers' => $answers,
+                            'inputs' => QuestAnswer::countFields((string) $quest->finish_answer),
+                        ];
+                    } else {
+                        $data['finish_answer_display'] = QuestAnswer::display((string) $quest->finish_answer);
+                        $data['finish_explanations'] = $explainedSights
+                            ->map(fn (Sight $item) => [
+                                'answer' => $item->getUserFriendlyAnswer(2),
+                                'explanation' => $item->answer2_explanation,
+                            ])->values()->all();
+                    }
                 }
                 $data['step'] = $step;
                 $data['step_total'] = $game->step;
@@ -151,8 +162,8 @@ class Game extends Model
                 $data['task1'] = $tasksData['task1'];
                 $data['task2'] = $tasksData['task2'];
 
-                $data['finish'] = true;
-                $data['finish_content'] = static::getPs($quest->finish);
+                $data['finish'] = (bool) $game->finished;
+                $data['finish_content'] = $game->finished && !$isTour ? static::getPs((string) $quest->finish) : null;
 
                 $data['is_level'] = 0;
             } else {
@@ -160,7 +171,7 @@ class Game extends Model
                 $gameItem = Gameitem::where('game_id', $game->id)->where('step', $step)->first();
                 $sightData = $sight->makeSightData($status, $game->mode_id);
                 $tasksData = Task::getTasks($sight->id, $status);
-                $hintsData = Task::getHints($gameItem, $game, $status, $sight->id);
+                $hintsData = Task::getHints($gameItem, $game, $status, $sight);
 
                 $data['step'] = $step;
                 $data['step_total'] = $game->step;

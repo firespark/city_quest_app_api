@@ -57,6 +57,6 @@
     <script src="/admin_assets/js/jquery-3.6.0.min.js"></script>
     <script src="/admin_assets/js/bootstrap.bundle.min.js"></script>
     <script src="/admin_assets/js/select2.full.min.js"></script>
-    <script src="/admin_assets/js/admin.js"></script>
+    <script src="/admin_assets/js/admin.js?v={{ md5_file(public_path('admin_assets/js/admin.js')) }}"></script>
 </body>
 </html>

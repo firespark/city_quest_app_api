@@ -12,7 +12,10 @@
 
   <div class="mb-4">
     <a href="{{route('admin.quests.create')}}" class="btn btn-primary">Добавить квест</a>
+    <a href="{{route('admin.quests.trash')}}" class="btn btn-outline-secondary">Корзина</a>
   </div>
+
+  @include('admin.alerts')
 
   <div class="table-responsive">
     <table class="table table-bordered table-hover">
@@ -51,7 +54,8 @@
             </td>
 
             <td class="text-center align-middle">
-              <a href="{{route('admin.quests.edit', $quest->id)}}"><i class="far fa-edit"></i></a>
+              <a href="{{route('admin.quests.edit', $quest->id)}}" aria-label="Редактировать"><i class="far fa-edit"></i></a>
+              @include('admin._trash_button', ['action' => route('admin.quests.destroy', $quest->id)])
             </td>
           </tr>
         @endforeach

@@ -58,6 +58,7 @@ Route::group(['prefix' => 'admin', 'namespace' => 'App\Http\Controllers\Admin', 
         'as' => 'admin'
     ]);
 
+    Route::post('/users/{id}/grant-quest', 'UsersController@grantQuest')->name('admin.users.grantQuest');
     Route::resource('/users', 'UsersController', [
         'as' => 'admin'
     ]);
@@ -67,6 +68,8 @@ Route::group(['prefix' => 'admin', 'namespace' => 'App\Http\Controllers\Admin', 
     ])->only(['index']);
     Route::get('/games/{user_id?}', 'GamesController@user')->name('admin.games.user');
 
+    Route::get('/quests/trash', 'QuestsController@trash')->name('admin.quests.trash');
+    Route::patch('/quests/{id}/restore', 'QuestsController@restore')->name('admin.quests.restore');
     Route::resource('/quests', 'QuestsController', [
         'as' => 'admin'
     ]);
@@ -75,6 +78,8 @@ Route::group(['prefix' => 'admin', 'namespace' => 'App\Http\Controllers\Admin', 
 
     Route::get('/sights/create/{quest_id?}', 'SightsController@create')->name('admin.sights.create');
 
+    Route::get('/sights/trash', 'SightsController@trash')->name('admin.sights.trash');
+    Route::patch('/sights/{id}/restore', 'SightsController@restore')->name('admin.sights.restore');
     Route::resource('/sights', 'SightsController', [
         'as' => 'admin'
     ])->only(['index', 'store', 'show', 'edit', 'update', 'destroy']);

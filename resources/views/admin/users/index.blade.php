@@ -8,6 +8,17 @@
   <div class="mb-4">
     <a href="{{route('admin.users.create')}}" class="btn btn-primary">Добавить пользователя</a>
   </div>
+  @include('admin.alerts')
+  <form method="get" action="{{ route('admin.users.index') }}" class="mb-4">
+    <label for="profile_id" class="form-label">Номер профиля</label>
+    <div class="d-flex flex-wrap gap-2">
+      <input id="profile_id" name="profile_id" class="form-control w-auto" type="number" min="1" step="1" value="{{ old('profile_id', $profileId) }}">
+      <button class="btn btn-outline-primary" type="submit">Найти</button>
+      @if ($profileId !== null)
+        <a href="{{ route('admin.users.index') }}" class="btn btn-outline-secondary">Показать всех</a>
+      @endif
+    </div>
+  </form>
   <div class="table-responsive">
     <table class="table table-bordered table-hover">
       <thead>
@@ -22,7 +33,7 @@
         </tr>
       </thead>
       <tbody>
-        @foreach($users as $key => $user)
+        @forelse($users as $user)
           <tr>
             <th scope="row">{{$user->id}}</th>
             <td>{{$user->name}}</td>
@@ -64,7 +75,9 @@
               </div>
             </td>
           </tr>
-        @endforeach
+        @empty
+          <tr><td colspan="7">Профиль не найден.</td></tr>
+        @endforelse
       </tbody>
     </table>
   </div>

@@ -48,6 +48,7 @@ class GooglePlayBillingTest extends TestCase
             $table->string('email')->nullable();
         });
         Schema::create('quests', function (Blueprint $table) {
+            $table->softDeletes();
             $table->boolean('tour_enabled')->default(true);
             $table->boolean('hints_purchase_enabled')->default(true);
             $table->boolean('skips_purchase_enabled')->default(true);

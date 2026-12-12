@@ -44,6 +44,7 @@ Route::group(['namespace' => 'App\Http\Controllers\Api',], function () {
         Route::get('/games/get/{quest_id}', 'GamesController@get');
         Route::get('/games/next/{quest_id}', 'GamesController@next');
         Route::post('/games/checkAnswer/{quest_id}', 'GamesController@checkAnswer');
+        Route::post('/games/checkFinishAnswer/{quest_id}', 'GamesController@checkFinishAnswer');
         Route::get('/games/getHint/{quest_id}', 'GamesController@getHint');
         Route::post('/games/getSkip/{quest_id}', 'GamesController@getSkip');
         //Route::post('/games/setMode/{quest_id}', 'GamesController@setMode');

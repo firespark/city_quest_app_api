@@ -17,6 +17,7 @@ class SocialAuthTest extends TestCase
             'database.default' => 'sqlite',
             'database.connections.sqlite' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
             'social.google_web_client_id' => 'web.google.test',
+            'social.google_app_web_client_id' => null,
             'social.google_presenter_id' => 'android.google.test',
             'social.vk_client_id' => '111', 'social.vk_web_client_id' => '222',
             'social.yandex_client_id' => 'native-yandex', 'social.yandex_web_client_id' => 'web-yandex',
@@ -66,6 +67,41 @@ class SocialAuthTest extends TestCase
         $this->login('Google', ['idToken' => 'native-test-token'])->assertJsonPath('success', 1);
         $this->assertSame(1, DB::table('users')->count());
         $this->assertSame($id, DB::table('users')->value('id'));
+    }
+
+    public function test_separate_app_web_client_and_browser_client_use_the_same_account(): void
+    {
+        config(['social.google_app_web_client_id' => 'app-web.google.test']);
+        $this->google();
+        $this->login('Google', ['idToken' => 'browser-token'])->assertJsonPath('success', 1);
+        $id = DB::table('users')->value('id');
+
+        foreach (['app-web.google.test', 'android.google.test'] as $presenter) {
+            Http::swap(new \Illuminate\Http\Client\Factory);
+            $this->google(['aud' => 'app-web.google.test', 'azp' => $presenter]);
+            $this->login('Google', ['idToken' => 'app-token'])->assertJsonPath('success', 1);
+            $this->assertSame(1, DB::table('users')->count());
+            $this->assertSame($id, DB::table('users')->value('id'));
+        }
+    }
+
+    /** @dataProvider invalidSeparateAppClaims */
+    public function test_separate_app_client_rejects_foreign_audiences_and_presenters(array $claims): void
+    {
+        config(['social.google_app_web_client_id' => 'app-web.google.test']);
+        $this->google($claims);
+        $this->login('Google', ['idToken' => 'untrusted-token'])->assertJsonPath('success', 0);
+        $this->assertSame(0, DB::table('users')->count());
+    }
+
+    public function invalidSeparateAppClaims(): array
+    {
+        return [
+            [['aud' => 'foreign.google', 'azp' => 'android.google.test']],
+            [['aud' => 'app-web.google.test', 'azp' => 'foreign.google']],
+            [['aud' => 'app-web.google.test', 'azp' => 'web.google.test']],
+            [['aud' => 'web.google.test', 'azp' => 'app-web.google.test']],
+        ];
     }
 
     /** @dataProvider invalidGoogleClaims */
@@ -137,6 +173,7 @@ class SocialAuthTest extends TestCase
 
     public function test_google_web_access_token_requires_matching_client_and_verified_profile(): void
     {
+        config(['social.google_app_web_client_id' => 'app-web.google.test']);
         Http::fake([
             'https://www.googleapis.com/oauth2/v2/tokeninfo*' => Http::response([
                 'audience' => 'web.google.test', 'issued_to' => 'web.google.test', 'expires_in' => 3600,

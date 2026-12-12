@@ -4,7 +4,10 @@
 /storage/*.key
 /vendor
 .env
-.env.backup
+.env.*
+!.env.example
+/preview.json
+/production.json
 .phpunit.result.cache
 docker-compose.override.yml
 Homestead.json
@@ -16,6 +19,7 @@ yarn-error.log
 /public/img/*
 !/public/img/the-blurred.jpg
 /public/test/
+/111/
 /public/quest.xml
 /public/seo-pages.json
 /public/index.html

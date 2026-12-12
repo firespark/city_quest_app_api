@@ -2,12 +2,16 @@
 
 namespace App\Models;
 
+use App\Services\QuestAnswer;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\URL;
 
 class Sight extends Model
 {
+    use SoftDeletes;
+
     protected $guarded = [];
     protected $touches = ['quest'];
 
@@ -45,12 +49,11 @@ class Sight extends Model
     public static function checkStep($step, $quest_id)
     {
 
-        $is_step = static::select('id')->where('quest_id', '=', $quest_id)->where('step', '=', $step)->first();
+        $sights = static::withTrashed()->where('quest_id', $quest_id);
 
 
-        if ($is_step) {
-            $max_step = static::select('step')->where('quest_id', '=', $quest_id)->max('step');
-            return ++$max_step;
+        if ((clone $sights)->where('step', $step)->exists()) {
+            return $sights->max('step') + 1;
         }
 
         return $step;
@@ -60,64 +63,8 @@ class Sight extends Model
 
     public function checkAnswer($answer, $answerNumber)
     {
-        $data['inputResults'] = array_fill(0, count($answer), 0);
-        $errors = 0;
-
-        $answerStr = ($answerNumber == 1) ? $this->answer1 : $this->answer2;
-
-        $answerArr = explode('|', $answerStr);
-
-        if (!empty($answerArr)) {
-            foreach ($answerArr as $key => $arr) {
-
-                $rawStr = mb_strtolower(str_replace(['-', 'ё'], ['', 'е'], $arr));
-                $strArr = explode(',', $rawStr);
-
-                $correct = 0;
-
-                foreach ($answer as $answer_key => $answer_value) {
-
-                    if ($data['inputResults'][$answer_key] == 1)
-                        continue;
-
-                    $userVal = trim($answer_value);
-                    $cleanUserAnswer = mb_strtolower(str_replace(['-', 'ё'], ['', 'е'], $userVal));
-
-                    if (in_array($cleanUserAnswer, $strArr)) {
-                        $correct = 1;
-                        $data['inputResults'][$answer_key] = 1;
-                        unset($answerArr[$key]);
-                        break;
-                    }
-                }
-
-                if (!$correct) {
-                    $errors++;
-                }
-            }
-        }
-
-        $data['errors'] = $errors;
-
-        return $data;
-    }
-
-    public function getAnswerStr($answer)
-    {
-        $str = '';
-        $answerArr = explode('|', $answer);
-
-        if (!empty($answerArr)) {
-            foreach ($answerArr as $arr) {
-                $strArr = explode(',', $arr);
-
-                $str .= $strArr[0] . ' ';
-
-            }
-
-
-        }
-        return trim($str);
+        $expected = $answerNumber == 1 ? $this->answer1 : $this->answer2;
+        return QuestAnswer::check($answer, (string) $expected);
     }
 
 
@@ -128,55 +75,26 @@ class Sight extends Model
 
     public function getInputsNumber($taskNumber)
     {
-
         switch ($taskNumber) {
             case 1:
-                return count(explode('|', $this->answer1));
-                break;
-
+                return QuestAnswer::countFields((string) $this->answer1);
             case 2:
-                return count(explode('|', $this->answer2));
-                break;
-
-
+                return QuestAnswer::countFields((string) $this->answer2);
             default:
                 return 0;
-                break;
         }
-
-
     }
 
     public function getUserFriendlyAnswer($answerNumber)
     {
-
         switch ($answerNumber) {
             case 1:
-                $arrs = explode('|', $this->answer1);
-                break;
-
+                return QuestAnswer::display((string) $this->answer1);
             case 2:
-                $arrs = explode('|', $this->answer2);
-                break;
-
-
+                return QuestAnswer::display((string) $this->answer2);
             default:
                 return null;
-                break;
         }
-
-        if (empty($arrs))
-            return null;
-
-        $answer = '';
-
-        foreach ($arrs as $arr) {
-            $arr_item = explode(',', $arr);
-            $answer .= ' ' . $arr_item[0];
-        }
-
-        return (trim($answer));
-
     }
 
     public function makeSightData($status, $mode)
@@ -212,11 +130,6 @@ class Sight extends Model
             return null;
         }
 
-        if (!is_numeric($this->latitude) || !is_numeric($this->longitude)
-            || abs((float) $this->latitude) > 90 || abs((float) $this->longitude) > 180) {
-            return null;
-        }
-
         return [
             'latitude' => (float) $this->latitude,
             'longitude' => (float) $this->longitude,
@@ -224,6 +137,7 @@ class Sight extends Model
             'direction' => 90,
             'elevationAngle' => 20,
             'text' => $this->getUserFriendlyAnswer(2),
+            'instruction' => $this->ar_instruction,
         ];
     }
 

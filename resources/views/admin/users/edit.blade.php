@@ -3,10 +3,20 @@
 @section('content')
 
     <div class="mb-4">
-        <div class="h4">Редактировать пользователя</div>
+        <div class="h4">Профиль №{{ $user->id }}</div>
+        <div>{{ $user->name }}</div>
     </div>
 
     @include('admin.alerts')
+
+    <form class="mb-4" method="post" action="{{ route('admin.users.grantQuest', $user->id) }}" aria-label="Выдать доступ к квесту после оплаты">
+        @csrf
+        <label for="grant_quest_id" class="form-label">Номер оплаченного квеста</label>
+        <div class="d-flex flex-wrap gap-2">
+            <input id="grant_quest_id" name="quest_id" class="form-control w-auto" type="number" min="1" step="1" required value="{{ old('quest_id') }}">
+            <button type="submit" class="btn btn-outline-primary">Выдать доступ</button>
+        </div>
+    </form>
 
     <form class="w-75" method="post" action="{{ route('admin.users.update', $user->id) }}" autocomplete="off">
         @csrf

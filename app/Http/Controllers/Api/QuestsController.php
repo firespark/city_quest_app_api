@@ -18,7 +18,7 @@ class QuestsController extends ApiController
             ? $user->purchasedQuests->pluck('id')->toArray()
             : [];
 
-        $quests = Quest::select('id', 'title', 'image', 'paid', 'slug', 'coming_soon', 'ar')
+        $quests = Quest::select('id', 'title', 'image', 'paid', 'slug', 'coming_soon')
             ->visibleTo($user_id)
             ->where('city_id', $city_id)
             ->when(!$user || $user->role != 1, function ($query) {
@@ -54,7 +54,6 @@ class QuestsController extends ApiController
                 'paid' => (bool) $quest->paid,
                 'available' => $available,
                 'coming_soon' => (bool) $quest->coming_soon,
-                'ar' => (bool) $quest->ar,
                 'slug' => $quest->slug,
             ];
         }
@@ -87,7 +86,6 @@ class QuestsController extends ApiController
             'quests.paid',
             'quests.slug',
             'quests.coming_soon',
-            'quests.ar',
             'cities.title as city_title',
             'cities.slug as city_slug'
         )
@@ -133,7 +131,6 @@ class QuestsController extends ApiController
                 'paid' => (bool) $quest->paid,
                 'available' => $available,
                 'coming_soon' => (bool) $quest->coming_soon,
-                'ar' => (bool) $quest->ar,
                 'slug' => $quest->slug,
             ];
         }
@@ -153,7 +150,7 @@ class QuestsController extends ApiController
             ->visibleTo($user_id)
             ->select(
                 'id', 'title', 'image', 'content', 'content2', 'city_id',
-                'paid', 'start_point', 'end_point', 'slug', 'published', 'coming_soon', 'ar',
+                'paid', 'start_point', 'end_point', 'slug', 'published', 'coming_soon',
                 'coming_soon_banner_icon', 'coming_soon_additional_image',
                 'coming_soon_step_1_title', 'coming_soon_step_1_text',
                 'coming_soon_step_2_title', 'coming_soon_step_2_text',
@@ -221,7 +218,6 @@ class QuestsController extends ApiController
             'end_point' => $quest->end_point,
             'paid' => (bool) $quest->paid,
             'coming_soon' => (bool) $quest->coming_soon,
-            'ar' => (bool) $quest->ar,
             'published' => (bool) $quest->published,
             'city_published' => (bool) $quest->city->published,
             'available' => $available,
@@ -314,7 +310,7 @@ class QuestsController extends ApiController
             foreach ($games as $game) {
                 $quest = Quest::with('city.country')
                     ->visibleTo($user_id)
-                    ->select('id', 'title', 'image', 'city_id', 'paid', 'slug', 'ar')
+                    ->select('id', 'title', 'image', 'city_id', 'paid', 'slug')
                     ->where('id', $game->quest_id)
                     ->first();
 
@@ -350,7 +346,7 @@ class QuestsController extends ApiController
             foreach ($games as $game) {
                 $quest = Quest::with('city.country')
                     ->visibleTo($user_id)
-                    ->select('id', 'title', 'image', 'city_id', 'paid', 'slug', 'ar')
+                    ->select('id', 'title', 'image', 'city_id', 'paid', 'slug')
                     ->where('id', $game->quest_id)
                     ->first();
 
@@ -382,9 +378,10 @@ class QuestsController extends ApiController
 
             if ($user) {
                 $quests = $user->purchasedQuests()
+                    ->paid()
                     ->visibleTo($user_id)
                     ->with('city')
-                    ->select('quests.id', 'quests.title', 'quests.image', 'quests.city_id', 'quests.slug', 'quests.ar')
+                    ->select('quests.id', 'quests.title', 'quests.image', 'quests.city_id', 'quests.slug')
                     ->get();
 
                 foreach ($quests as $quest) {
@@ -394,7 +391,6 @@ class QuestsController extends ApiController
                         'image' => $quest->getImage(),
                         'city' => $quest->city->title ?? '',
                         'slug' => $quest->slug,
-                        'ar' => (bool) $quest->ar,
                     ];
                 }
             }

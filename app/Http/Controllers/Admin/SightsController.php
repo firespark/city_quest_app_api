@@ -9,13 +9,14 @@ use App\Services\ImageService;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class SightsController extends Controller
 {
     public function index()
     {
         $perpage = 20;
-        $sights = Sight::with(['quest:id,title'])->orderBy('quest_id', 'DESC')->orderBy('step', 'ASC')->paginate($perpage);
+        $sights = Sight::whereHas('quest')->with('quest:id,title')->orderByDesc('quest_id')->orderBy('step')->paginate($perpage);
 
         return view('admin.sights.index', compact(
             'sights',
@@ -24,8 +25,8 @@ class SightsController extends Controller
     public function quest($quest_id)
     {
         $perpage = 20;
+        $quest = Quest::select('id', 'title')->findOrFail($quest_id);
         $sights = Sight::with(['quest:id,title'])->where('quest_id', $quest_id)->orderBy('step', 'ASC')->paginate($perpage);
-        $quest = Quest::select('id', 'title')->where('id', $quest_id)->first();
 
         return view('admin.sights.index', compact(
             'sights',
@@ -61,8 +62,9 @@ class SightsController extends Controller
             'image' => 'nullable|string',
             'description' => 'required',
             'address' => 'required',
-            'latitude' => 'required',
-            'longitude' => 'required',
+            'latitude' => 'required|numeric|between:-90,90',
+            'longitude' => 'required|numeric|between:-180,180',
+            'ar_instruction' => 'nullable|string',
 
             'task1_text' => ['nullable', 'array'],
             'task1_text.*' => ['nullable', 'string'],
@@ -83,19 +85,12 @@ class SightsController extends Controller
 
             'answer1' => ['required', 'string', 'max:255'],
 
-            'hint1_text' => ['nullable', 'string'],
-            'hint1_image' => ['nullable', 'string'],
-            'hint1_text' => $this->validateTextOrImage('hint1', $request),
-
             'task2_text' => ['nullable', 'string'],
             'task2_image' => ['nullable', 'string'],
-            'task2_text' => $this->validateTextOrImage('task2', $request),
 
             'answer2' => ['required', 'string', 'max:255'],
+            'answer2_explanation' => ['nullable', 'string'],
 
-            'hint2_text' => ['nullable', 'string'],
-            'hint2_image' => ['nullable', 'string'],
-            'hint2_text' => $this->validateTextOrImage('hint2', $request),
         ]);
 
         $sight = Sight::create([
@@ -103,11 +98,13 @@ class SightsController extends Controller
             'quest_id' => $validatedData['quest_id'],
             'answer1' => mb_strtolower(trim($validatedData['answer1'])),
             'answer2' => mb_strtolower(trim($validatedData['answer2'])),
+            'answer2_explanation' => $validatedData['answer2_explanation'] ?? null,
             'step' => Sight::checkStep($validatedData['step'], $validatedData['quest_id']),
             'description' => $validatedData['description'],
             'address' => $validatedData['address'],
             'latitude' => $validatedData['latitude'],
             'longitude' => $validatedData['longitude'],
+            'ar_instruction' => $validatedData['ar_instruction'] ?? null,
             'image' => $validatedData['image'] ?? null,
         ]);
 
@@ -128,32 +125,7 @@ class SightsController extends Controller
             }
         }
 
-        // Task 2
-        Task::create([
-            'quest_id' => $validatedData['quest_id'],
-            'sight_id' => $sight->id,
-            'text' => $validatedData['task2_text'],
-            'image' => $validatedData['task2_image'] ?? null,
-            'type' => 2,
-        ]);
-
-        // Hint 1
-        Task::create([
-            'quest_id' => $validatedData['quest_id'],
-            'sight_id' => $sight->id,
-            'text' => $validatedData['hint1_text'],
-            'image' => $validatedData['hint1_image'] ?? null,
-            'type' => 3,
-        ]);
-
-        // Hint 2
-        Task::create([
-            'quest_id' => $validatedData['quest_id'],
-            'sight_id' => $sight->id,
-            'text' => $validatedData['hint2_text'],
-            'image' => $validatedData['hint2_image'] ?? null,
-            'type' => 4,
-        ]);
+        $this->saveTask2($validatedData, $sight);
 
         return redirect()->route('admin.sights.edit', $sight->id)->with('success', 'Достопримечательность успешно добавлена!');
     }
@@ -161,49 +133,24 @@ class SightsController extends Controller
 
     public function edit($id)
     {
-        $sight = Sight::find($id);
+        $sight = Sight::whereHas('quest')->findOrFail($id);
 
         $quests = Quest::pluck('id', 'title')->all();
-        $tasks = Task::where('sight_id', $id)->get();
-        $groupedTasks = $tasks->groupBy('type');
+        $tasks = Task::where('sight_id', $id)->whereIn('type', [1, 2])->get();
+        $questions = [1 => [], 2 => []];
 
-        $question1 = [];
-        $question2 = [];
-        $hint1 = [];
-        $hint2 = [];
-
-        foreach ($tasks as $key => $task) {
-            $arr = [
+        foreach ($tasks as $task) {
+            $questions[$task->type][] = [
                 'id' => $task->id,
                 'text' => $task->text,
                 'image' => $task->image
             ];
-            switch ($task->type) {
-                case 1:
-                    $question1[] = $arr;
-                    break;
-
-                case 2:
-                    $question2[] = $arr;
-                    break;
-
-                case 3:
-                    $hint1[] = $arr;
-                    break;
-
-                case 4:
-                    $hint2[] = $arr;
-                    break;
-
-                default:
-                    echo 'Таски без правильного типа присутствуют в коде';
-                    break;
-            }
         }
 
         $fillValue = ['id' => null, 'text' => null, 'image' => null];
 
-        $question1 = array_pad($question1, 3, $fillValue);
+        $question1 = array_pad($questions[1], 3, $fillValue);
+        $question2 = $questions[2];
 
 
         return view('admin.sights.edit', compact(
@@ -211,50 +158,54 @@ class SightsController extends Controller
             'quests',
             'question1',
             'question2',
-            'hint1',
-            'hint2',
         ));
     }
 
 
     public function update(Request $request, $id)
     {
-        $sight = Sight::find($id);
+        $sight = Sight::whereHas('quest')->findOrFail($id);
 
-        $validatedData = $this->validateUpdateRequest($request);
+        $validatedData = $this->validateUpdateRequest($request, $sight);
 
         $sight->update([
             'title' => $validatedData['title'],
             'quest_id' => $validatedData['quest_id'],
             'answer1' => mb_strtolower(trim($validatedData['answer1'])),
             'answer2' => mb_strtolower(trim($validatedData['answer2'])),
+            'answer2_explanation' => $validatedData['answer2_explanation'] ?? null,
             'step' => $validatedData['step'],
             'description' => $validatedData['description'],
             'address' => $validatedData['address'],
             'latitude' => $validatedData['latitude'],
             'longitude' => $validatedData['longitude'],
+            'ar_instruction' => $validatedData['ar_instruction'] ?? null,
             'image' => $validatedData['image'],
         ]);
 
         $this->updateTask1($validatedData, $sight);
-        $this->updateTask2($validatedData);
-        $this->updateHint($validatedData, 'hint1');
-        $this->updateHint($validatedData, 'hint2');
+        $this->saveTask2($validatedData, $sight);
 
         return redirect()->route('admin.sights.edit', $sight->id)->with('success', 'Достопримечательность успешно отредактирована!');
     }
 
-    private function validateUpdateRequest(Request $request)
+    private function validateUpdateRequest(Request $request, Sight $sight)
     {
+        $stepRules = ['required', 'integer', 'min:1'];
+        if ($request->input('quest_id') != $sight->quest_id || $request->input('step') != $sight->step) {
+            $stepRules[] = Rule::unique('sights', 'step')->where('quest_id', $request->input('quest_id'))->ignore($sight);
+        }
+
         return $request->validate([
             'title' => 'required',
-            'step' => 'required',
-            'quest_id' => 'required',
+            'step' => $stepRules,
+            'quest_id' => ['required', 'integer', Rule::exists('quests', 'id')->whereNull('deleted_at')],
             'image' => 'nullable|string',
             'description' => 'required',
             'address' => 'required',
-            'latitude' => 'required',
-            'longitude' => 'required',
+            'latitude' => 'required|numeric|between:-90,90',
+            'longitude' => 'required|numeric|between:-180,180',
+            'ar_instruction' => 'nullable|string',
 
             'task1_id' => ['nullable', 'array'],
             'task1_text' => ['nullable', 'array'],
@@ -276,39 +227,13 @@ class SightsController extends Controller
 
             'answer1' => ['required', 'string', 'max:255'],
 
-            'hint1_id' => 'required',
-            'hint1_text' => ['nullable', 'string'],
-            'hint1_image' => ['nullable', 'string'],
-            'hint1_text' => $this->validateTextOrImage('hint1', $request),
-
-            'task2_id' => 'required',
             'task2_text' => ['nullable', 'string'],
             'task2_image' => ['nullable', 'string'],
-            'task2_text' => $this->validateTextOrImage('task2', $request),
 
             'answer2' => ['required', 'string', 'max:255'],
+            'answer2_explanation' => ['nullable', 'string'],
 
-            'hint2_id' => 'required',
-            'hint2_text' => ['nullable', 'string'],
-            'hint2_image' => ['nullable', 'string'],
-            'hint2_text' => $this->validateTextOrImage('hint2', $request),
         ]);
-    }
-
-    public function validateTextOrImage($fieldPrefix, $request)
-    {
-        return [
-            function ($attribute, $value, $fail) use ($fieldPrefix, $request) {
-                $type = strpos($fieldPrefix, 'task') !== false ? 'вопроса' : 'подсказки';
-                $number = substr($fieldPrefix, -1);
-
-                $message = "Необходимо указать текст {$type} {$number} или указать ссылку на изображение.";
-
-                if (empty($value) && empty($request->input("{$fieldPrefix}_image"))) {
-                    $fail($message);
-                }
-            }
-        ];
     }
 
     private function updateTask1($validatedData, $sight)
@@ -319,7 +244,7 @@ class SightsController extends Controller
             $taskId = $validatedData['task1_id'][$i] ?? null;
 
             if (!empty($taskId)) {
-                $task1 = Task::find($taskId);
+                $task1 = $sight->tasks()->where('type', 1)->find($taskId);
                 if ($task1) {
                     // Если новая ссылка на изображение и текст пустые — удаляем позицию
                     if (empty($taskText) && empty($taskImage)) {
@@ -345,35 +270,51 @@ class SightsController extends Controller
         }
     }
     
-    private function updateTask2($validatedData)
+    private function saveTask2(array $validatedData, Sight $sight): void
     {
-        $task2 = Task::find($validatedData['task2_id']);
-        $task2->update([
-            'text' => $validatedData['task2_text'],
-            'image' => $validatedData['task2_image'] ?? null,
+        $text = $validatedData['task2_text'] ?? null;
+        $image = $validatedData['task2_image'] ?? null;
+        if (blank($text) && blank($image)) {
+            Task::where('sight_id', $sight->id)->where('type', 2)->delete();
+            return;
+        }
+
+        Task::updateOrCreate(['sight_id' => $sight->id, 'type' => 2], [
+            'quest_id' => $validatedData['quest_id'],
+            'text' => $text,
+            'image' => $image,
         ]);
     }
-
-    private function updateHint($validatedData, $hintKey)
-    {
-        $hint = Task::find($validatedData["{$hintKey}_id"]);
-        $hint->update([
-            'text' => $validatedData["{$hintKey}_text"],
-            'image' => $validatedData["{$hintKey}_image"] ?? null,
-        ]);
-    }
-
 
     public function destroy($id)
     {
-        $sight = Sight::find($id);
-        $tasks = $sight->tasks;
-        foreach ($tasks as $task) {
-            $task->delete();
-        }
+        $sight = Sight::whereHas('quest')->findOrFail($id);
         $sight->delete();
 
-        return redirect()->route('admin.sights.index');
+        return redirect()->route('admin.sights.quest', $sight->quest_id)->with('success', 'Достопримечательность перемещена в корзину.');
+    }
+
+    public function trash()
+    {
+        $items = Sight::onlyTrashed()->with(['quest' => fn ($query) => $query->withTrashed()])
+            ->latest('deleted_at')->orderByDesc('id')->paginate(20);
+
+        return view('admin.trash', ['items' => $items, 'section' => 'sights', 'title' => 'Корзина достопримечательностей']);
+    }
+
+    public function restore($id)
+    {
+        $sight = Sight::onlyTrashed()->findOrFail($id);
+        if (!$sight->quest()->exists()) {
+            return redirect()->route('admin.sights.trash')->with('error', 'Сначала восстановите квест этой достопримечательности.');
+        }
+        if (Sight::where('quest_id', $sight->quest_id)->where('step', $sight->step)->exists()) {
+            return redirect()->route('admin.sights.trash')->with('error', 'Этот шаг уже занят. Освободите его перед восстановлением.');
+        }
+
+        $sight->restore();
+
+        return redirect()->route('admin.sights.trash')->with('success', 'Достопримечательность восстановлена.');
     }
 
     // For now i remove these methods - not comfortable to upload image, better to just set the image path

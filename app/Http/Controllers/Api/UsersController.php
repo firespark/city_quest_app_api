@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\Mode;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
 class UsersController extends ApiController
 {
@@ -30,6 +31,7 @@ class UsersController extends ApiController
 
             if($user)
             {
+                $data['id'] = $user->id;
                 $data['name'] = $user->name;
                 $data['email'] = $user->email;
                 $data['vk_id'] = $user->vk_id;
@@ -73,7 +75,21 @@ class UsersController extends ApiController
 
             if($user)
             {
-                $user->name = $request->get('name');
+                $name = $request->input('name');
+                $validator = Validator::make(['name' => is_string($name) ? trim($name) : $name], [
+                    'name' => ['required', 'string', 'max:60'],
+                ], [
+                    'name.required' => 'Введи имя',
+                    'name.string' => 'Введи имя текстом',
+                    'name.max' => 'Имя должно быть не длиннее 60 символов',
+                ]);
+                if ($validator->fails()) {
+                    $this->response->setStatus(422);
+                    $this->response->setError($validator->errors()->first('name'));
+                    return $this->response->responseData();
+                }
+
+                $user->name = $validator->validated()['name'];
 
                 if($user->save()) {
                     $this->response->toggleSuccess();

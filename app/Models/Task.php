@@ -32,7 +32,7 @@ class Task extends Model
         return $data;
     }
 
-    public static function getHints($gameItem, $game, $status, $sight_id) {
+    public static function getHints($gameItem, $game, $status, Sight $sight) {
 
         $data['show_hint'] = true;
         $data['show_skip'] = true;
@@ -55,18 +55,12 @@ class Task extends Model
             
             if ($gameItem->hint1 && $status == 0) {
                 $data['show_hint'] = false;
-                $hint1 = static::getTask($sight_id, 3);
-                if(isset($hint1['tasks'][0])) {
-                    $data['sight_hint1'] = $hint1['tasks'][0];
-                }
+                $data['sight_hint1'] = static::getHint($sight, 1);
             }
             
             if ($gameItem->hint2 && $status == 1) {
                 $data['show_hint'] = false;
-                $hint2 = static::getTask($sight_id, 4);
-                if(isset($hint2['tasks'][0])) {
-                    $data['sight_hint2'] = $hint2['tasks'][0];
-                }
+                $data['sight_hint2'] = static::getHint($sight, 2);
             }
 
             if ($gameItem->skip1 && $status == 0) {
@@ -80,11 +74,26 @@ class Task extends Model
         return $data;
     }
 
+    private static function getHint(Sight $sight, int $answerNumber): array
+    {
+        return [
+            'image' => null,
+            'image_width' => null,
+            'image_height' => null,
+            'text' => [$sight->getUserFriendlyAnswer($answerNumber)],
+            // Older app builds use this field to render the text as a mirrored hint.
+            'is_custom' => false,
+        ];
+    }
+
     public static function getTask($sight_id, $type) {
         $data['template'] = null;
         $data['tasks'] = null;
 
         $tasks = static::where('sight_id', $sight_id)->where('type', $type)->get();
+        if ($type == 2) {
+            $tasks = $tasks->filter(fn ($task) => filled($task->text) || filled($task->image));
+        }
 
 
         if(!empty($tasks)) {
@@ -96,7 +105,7 @@ class Task extends Model
                     'image' => ($task->image) ? URL::to('/') . '/img' . $task->image : null,
                     'image_width' => $task->image_width,
                     'image_height' => $task->image_height,
-                    'text' => explode('<br>', $task->text),
+                    'text' => explode('<br>', $task->text ?? ''),
                 ];
             }
         }

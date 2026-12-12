@@ -33,6 +33,7 @@ class SitemapTest extends TestCase
             $table->timestamps();
         });
         Schema::create('quests', function (Blueprint $table) {
+            $table->softDeletes();
             $table->id();
             $table->unsignedBigInteger('city_id');
             $table->string('slug')->nullable();
@@ -50,6 +51,7 @@ class SitemapTest extends TestCase
             $table->id();
         });
         Schema::create('sights', function (Blueprint $table) {
+            $table->softDeletes();
             $table->id();
             $table->unsignedBigInteger('quest_id');
             $table->timestamps();

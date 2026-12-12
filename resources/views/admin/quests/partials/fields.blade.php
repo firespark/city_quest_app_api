@@ -220,19 +220,6 @@
     </label>
 </div>
 
-<div class="form-check mb-3">
-    <input type="hidden" name="ar" value="0">
-    <input
-        class="form-check-input"
-        type="checkbox"
-        id="questAr"
-        name="ar"
-        value="1"
-        {{ old('ar', $quest->ar) ? 'checked' : '' }}
-    >
-    <label class="form-check-label" for="questAr">AR надпись</label>
-</div>
-
 <hr class="my-4">
 
 @foreach (['tour_enabled' => 'Разрешить режим экскурсии', 'hints_purchase_enabled' => 'Разрешить покупку подсказок', 'skips_purchase_enabled' => 'Разрешить покупку пропусков'] as $setting => $label)
@@ -243,6 +230,27 @@
     </div>
 @endforeach
 
+<hr class="my-4">
+
+@php
+    $showComingSoon = old('coming_soon', $quest->coming_soon);
+@endphp
+<fieldset>
+    <legend class="h5 mb-3">Вопрос на финише</legend>
+    <div class="mb-3">
+        <label class="mb-2" for="finishQuestion">Текст вопроса *</label>
+        <textarea class="form-control" id="finishQuestion" name="finish_question" rows="3"
+                  required>{{ old('finish_question', $quest->finish_question) }}</textarea>
+    </div>
+    <div class="mb-4">
+        <label class="mb-2" for="finishAnswer">Правильный ответ *</label>
+        <input class="form-control" type="text" id="finishAnswer" name="finish_answer" maxlength="255"
+               value="{{ old('finish_answer', $quest->finish_answer) }}" required>
+    </div>
+</fieldset>
+
+<hr class="my-4">
+
 <div class="form-check mb-4">
     <input type="hidden" name="coming_soon" value="0">
     <input
@@ -251,13 +259,16 @@
         id="questComingSoon"
         name="coming_soon"
         value="1"
-        {{ old('coming_soon', $quest->coming_soon) ? 'checked' : '' }}
+        data-quest-fields="comingSoonFields"
+        aria-controls="comingSoonFields"
+        @if($showComingSoon) checked @endif
     >
     <label class="form-check-label" for="questComingSoon">
         Скоро открытие
     </label>
 </div>
 
+<fieldset id="comingSoonFields" @unless($showComingSoon) hidden disabled @endunless>
 <div class="mb-3">
     <label class="mb-2" for="comingSoonBannerIcon">
         Иконка для баннера
@@ -374,6 +385,7 @@
         name="coming_soon_gallery"
         rows="6">{{ old('coming_soon_gallery', $quest->coming_soon_gallery) }}</textarea>
 </div>
+</fieldset>
 
 <button type="submit" class="btn btn-primary">
     Сохранить

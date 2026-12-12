@@ -77,26 +77,16 @@
         </div>
 
         <div class="mb-3">
-            <label class="mb-2">Подсказка 1</label>
-            <textarea class="form-control" name="hint1_text" rows="3">{{ old('hint1_text') }}</textarea>
-            <input class="form-control" type="file" aria-describedby="questImageHelp" name="hint1_image">
-        </div>
-
-        <div class="mb-3">
             <label class="mb-2">Вопрос 2 *</label>
             <textarea class="form-control" name="task2_text" rows="3">{{ old('task2_text') }}</textarea>
             <input class="form-control" type="file" aria-describedby="questImageHelp" name="task2_image">
         </div>
 
+        @include('admin.sights.partials.ar_instruction')
+
         <div class="mb-3">
             <label class="mb-2">Ответ 2 *</label>
             <input type="text" class="form-control" name="answer2" value="{{ old('answer2') }}" required>
-        </div>
-
-        <div class="mb-3">
-            <label class="mb-2">Подсказка 2</label>
-            <textarea class="form-control" name="hint2_text" rows="3">{{ old('hint2_text') }}</textarea>
-            <input class="form-control" type="file" aria-describedby="questImageHelp" name="hint2_image">
         </div>
 
         <button type="submit" class="btn btn-primary">Добавить</button>

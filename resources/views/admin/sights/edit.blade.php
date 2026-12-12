@@ -101,40 +101,16 @@
             <input type="text" class="form-control" name="answer1" value="{{$sight->answer1}}" required>
         </div>
 
-        <div class="mb-3">
-            <label class="mb-2">Подсказка 1</label>
-            <textarea class="form-control mb-2" name="hint1_text" rows="3">{{ $hint1[0]['text'] ?? '' }}</textarea>
-            <p><img src="{{ str_starts_with($hint1[0]['image'] ?? '', 'http') ? ($hint1[0]['image'] ?? '') : '/img' . ($hint1[0]['image'] ?? '') }}"
-                    id="hint1_img" class="mb-2 border border-1" alt="No image" width="300"></p>
-            <input class="form-control mb-2" type="text" id="hint1_input" name="hint1_image" value="{{ $hint1[0]['image'] ?? '' }}"
-                placeholder="Ссылка на изображение">
-            <input type="hidden" name="hint1_id" value="{{ $hint1[0]['id'] ?? '' }}">
-        </div>
+        @include('admin.sights.partials.question2')
 
-        <div class="mb-3">
-            <label class="mb-2">Вопрос 2 *</label>
-            <textarea class="form-control mb-2" name="task2_text" rows="3">{{ $question2[0]['text'] ?? '' }}</textarea>
-            <p><img src="{{ str_starts_with($question2[0]['image'] ?? '', 'http') ? ($question2[0]['image'] ?? '') : '/img' . ($question2[0]['image'] ?? '') }}"
-                    id="task2_img" class="mb-2 border border-1" alt="No image" width="300"></p>
-            <input class="form-control mb-2" type="text" id="task2_input" name="task2_image"
-                value="{{ $question2[0]['image'] ?? '' }}" placeholder="Ссылка на изображение">
-            <input type="hidden" name="task2_id" value="{{ $question2[0]['id'] ?? '' }}">
-        </div>
+        @include('admin.sights.partials.ar_instruction')
 
         <div class="mb-3">
             <label class="mb-2">Ответ 2 *</label>
             <input type="text" class="form-control" name="answer2" value="{{ $sight->answer2 }}" required>
         </div>
 
-        <div class="mb-3">
-            <label class="mb-2">Подсказка 2</label>
-            <textarea class="form-control mb-2" name="hint2_text" rows="3">{{ $hint2[0]['text'] ?? '' }}</textarea>
-            <p><img src="{{ str_starts_with($hint2[0]['image'] ?? '', 'http') ? ($hint2[0]['image'] ?? '') : '/img' . ($hint2[0]['image'] ?? '') }}"
-                    id="hint2_img" alt="No image" class="mb-2 border border-1" width="300"></p>
-            <input class="form-control mb-2" type="text" id="hint2_input" name="hint2_image" value="{{ $hint2[0]['image'] ?? '' }}"
-                placeholder="Ссылка на изображение">
-            <input type="hidden" name="hint2_id" value="{{ $hint2[0]['id'] ?? '' }}">
-        </div>
+        @include('admin.sights.partials.answer2_explanation')
 
         <button type="submit" class="btn btn-primary">Сохранить</button>
     </form>

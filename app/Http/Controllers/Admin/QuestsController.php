@@ -73,7 +73,21 @@ class QuestsController extends Controller
         $quest = Quest::findOrFail($id);
         $quest->delete();
 
-        return redirect()->route('admin.quests.index');
+        return redirect()->route('admin.quests.index')->with('success', 'Квест перемещён в корзину.');
+    }
+
+    public function trash()
+    {
+        $items = Quest::onlyTrashed()->with('city')->latest('deleted_at')->orderByDesc('id')->paginate(20);
+
+        return view('admin.trash', ['items' => $items, 'section' => 'quests', 'title' => 'Корзина квестов']);
+    }
+
+    public function restore($id)
+    {
+        Quest::onlyTrashed()->findOrFail($id)->restore();
+
+        return redirect()->route('admin.quests.trash')->with('success', 'Квест восстановлен.');
     }
 
     private function questRules(?int $exceptId = null): array
@@ -97,20 +111,22 @@ class QuestsController extends Controller
             'end_point' => 'nullable|string|max:255',
             'skips_number' => 'nullable|integer',
             'hints_number' => 'nullable|integer',
-            'ar' => 'sometimes|boolean',
             'tour_enabled' => 'sometimes|boolean',
             'hints_purchase_enabled' => 'sometimes|boolean',
             'skips_purchase_enabled' => 'sometimes|boolean',
+            'finish_question' => 'required|string',
+            'finish_answer' => ['required', 'string', 'max:255', 'regex:/[^\s-]/u'],
 
-            'coming_soon_banner_icon' => 'nullable|string|max:255',
-            'coming_soon_additional_image' => 'nullable|string|max:255',
-            'coming_soon_step_1_title' => 'nullable|string|max:255',
-            'coming_soon_step_1_text' => 'nullable|string',
-            'coming_soon_step_2_title' => 'nullable|string|max:255',
-            'coming_soon_step_2_text' => 'nullable|string',
-            'coming_soon_step_3_title' => 'nullable|string|max:255',
-            'coming_soon_step_3_text' => 'nullable|string',
-            'coming_soon_gallery' => 'nullable|string',
+            'coming_soon' => 'sometimes|boolean',
+            'coming_soon_banner_icon' => 'exclude_unless:coming_soon,1|nullable|string|max:255',
+            'coming_soon_additional_image' => 'exclude_unless:coming_soon,1|nullable|string|max:255',
+            'coming_soon_step_1_title' => 'exclude_unless:coming_soon,1|nullable|string|max:255',
+            'coming_soon_step_1_text' => 'exclude_unless:coming_soon,1|nullable|string',
+            'coming_soon_step_2_title' => 'exclude_unless:coming_soon,1|nullable|string|max:255',
+            'coming_soon_step_2_text' => 'exclude_unless:coming_soon,1|nullable|string',
+            'coming_soon_step_3_title' => 'exclude_unless:coming_soon,1|nullable|string|max:255',
+            'coming_soon_step_3_text' => 'exclude_unless:coming_soon,1|nullable|string',
+            'coming_soon_gallery' => 'exclude_unless:coming_soon,1|nullable|string',
         ];
     }
 
@@ -133,19 +149,13 @@ class QuestsController extends Controller
             'featured' => $request->boolean('featured'),
             'published' => $request->boolean('published'),
             'paid' => $request->boolean('paid'),
-            'ar' => $request->boolean('ar'),
             'coming_soon' => $request->boolean('coming_soon'),
-
-            'coming_soon_banner_icon' => $validated['coming_soon_banner_icon'] ?? null,
-            'coming_soon_additional_image' => $validated['coming_soon_additional_image'] ?? null,
-            'coming_soon_step_1_title' => $validated['coming_soon_step_1_title'] ?? null,
-            'coming_soon_step_1_text' => $validated['coming_soon_step_1_text'] ?? null,
-            'coming_soon_step_2_title' => $validated['coming_soon_step_2_title'] ?? null,
-            'coming_soon_step_2_text' => $validated['coming_soon_step_2_text'] ?? null,
-            'coming_soon_step_3_title' => $validated['coming_soon_step_3_title'] ?? null,
-            'coming_soon_step_3_text' => $validated['coming_soon_step_3_text'] ?? null,
-            'coming_soon_gallery' => $validated['coming_soon_gallery'] ?? null,
         ];
+        foreach ($validated as $field => $value) {
+            if ($field === 'finish_question' || $field === 'finish_answer' || str_starts_with($field, 'coming_soon_')) {
+                $data[$field] = $value;
+            }
+        }
         foreach (['tour_enabled', 'hints_purchase_enabled', 'skips_purchase_enabled'] as $setting) {
             if ($request->has($setting)) $data[$setting] = $request->boolean($setting);
             elseif ($creating) $data[$setting] = true;

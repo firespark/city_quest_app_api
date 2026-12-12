@@ -8,18 +8,21 @@ use App\Models\UserQuest;
 use App\Http\Controllers\Controller;
 use Illuminate\Validation\Rule;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 
 
 class UsersController extends Controller
 {
 
-    public function index()
+    public function index(Request $request)
     {
-        $perpage = 30;
-        $users = User::with(['purchasedQuests', 'games'])->paginate($perpage);
+        $profileId = $request->validate(['profile_id' => ['nullable', 'integer', 'min:1']])['profile_id'] ?? null;
+        $users = User::with(['purchasedQuests' => fn ($query) => $query->paid(), 'games'])
+            ->when($profileId !== null, fn ($query) => $query->whereKey($profileId))
+            ->paginate(30)->withQueryString();
 
-        return view('admin.users.index', compact('users'));
+        return view('admin.users.index', compact('users', 'profileId'));
     }
 
     public function create()
@@ -47,47 +50,66 @@ class UsersController extends Controller
 
     public function edit($id)
     {
-        $user = User::find($id);
-        $quests = Quest::all();
-        $userQuests = UserQuest::where('user_id', $id)->pluck('quest_id')->toArray();
+        $user = User::findOrFail($id);
+        $quests = Quest::paid()->with('city')->get();
+        $userQuests = $user->purchasedQuests()->paid()->pluck('quests.id')->all();
 
         return view('admin.users.edit', compact('user', 'quests', 'userQuests'));
+    }
+
+    public function grantQuest(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'quest_id' => [
+                'required', 'integer',
+                Rule::exists('quests', 'id')->where('paid', 1)->where('published', 1)
+                    ->where('coming_soon', 0)->whereNull('deleted_at'),
+            ],
+        ]);
+
+        DB::transaction(function () use ($id, $validated) {
+            $user = User::where('active', 1)->where(function ($query) {
+                $query->whereNotNull('email')->orWhereNotNull('vk_id')->orWhereNotNull('yandex_id');
+            })->lockForUpdate()->findOrFail($id);
+            $user->purchasedQuests()->syncWithoutDetaching([$validated['quest_id']]);
+        });
+
+        return redirect()->route('admin.users.edit', $id)->with('success', 'Доступ к квесту открыт.');
     }
 
 
     public function update(Request $request, $id)
     {
-        $user = User::findOrFail($id);
-
         $rules = [
             'name' => 'required',
             'role' => 'required|in:0,1',
+            'quests' => ['sometimes', 'array'],
+            'quests.*' => ['integer', 'distinct', Rule::exists('quests', 'id')->where('paid', 1)->whereNull('deleted_at')],
         ];
 
         if ($request->filled('password')) {
             $rules['password'] = 'required|min:6|confirmed';
         }
 
-        $this->validate($request, $rules);
+        $validated = $request->validate($rules);
 
-        $user->name = $request->get('name');
-        $user->role = $request->get('role');
+        DB::transaction(function () use ($id, $validated) {
+            $user = User::lockForUpdate()->findOrFail($id);
+            $user->name = $validated['name'];
+            $user->role = $validated['role'];
 
-        if ($request->filled('password')) {
-            $user->password = bcrypt($request->get('password'));
-        }
-
-        $user->save();
-
-        UserQuest::where('user_id', $id)->delete();
-        if ($request->has('quests')) {
-            foreach ($request->input('quests') as $quest_id) {
-                UserQuest::create([
-                    'user_id' => $id,
-                    'quest_id' => $quest_id
-                ]);
+            if (isset($validated['password'])) {
+                $user->password = bcrypt($validated['password']);
             }
-        }
+            $user->save();
+
+            $selected = $validated['quests'] ?? [];
+            UserQuest::where('user_id', $id)
+                ->whereIn('quest_id', Quest::paid()->select('id'))
+                ->whereNotIn('quest_id', $selected)
+                ->delete();
+            $user->purchasedQuests()->syncWithoutDetaching($selected);
+        });
 
         return redirect()->route('admin.users.edit', $id)->with('status', 'Данные обновлены');
     }

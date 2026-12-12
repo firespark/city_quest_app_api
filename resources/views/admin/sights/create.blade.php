@@ -76,28 +76,16 @@
             <input type="text" class="form-control" name="answer1" value="{{ old('answer1') }}" required>
         </div>
 
-        <div class="mb-3">
-            <label class="mb-2">Подсказка 1</label>
-            <textarea class="form-control mb-2" name="hint1_text" rows="3">{{ old('hint1_text') }}</textarea>
-            <input class="form-control" type="text" name="hint1_image" value="{{ old('hint1_image') }}" placeholder="Ссылка на изображение">
-        </div>
+        @include('admin.sights.partials.question2')
 
-        <div class="mb-3">
-            <label class="mb-2">Вопрос 2 *</label>
-            <textarea class="form-control mb-2" name="task2_text" rows="3">{{ old('task2_text') }}</textarea>
-            <input class="form-control" type="text" name="task2_image" value="{{ old('task2_image') }}" placeholder="Ссылка на изображение">
-        </div>
+        @include('admin.sights.partials.ar_instruction')
 
         <div class="mb-3">
             <label class="mb-2">Ответ 2 *</label>
             <input type="text" class="form-control" name="answer2" value="{{ old('answer2') }}" required>
         </div>
 
-        <div class="mb-3">
-            <label class="mb-2">Подсказка 2</label>
-            <textarea class="form-control mb-2" name="hint2_text" rows="3">{{ old('hint2_text') }}</textarea>
-            <input class="form-control" type="text" name="hint2_image" value="{{ old('hint2_image') }}" placeholder="Ссылка на изображение">
-        </div>
+        @include('admin.sights.partials.answer2_explanation')
 
         <button type="submit" class="btn btn-primary">Добавить</button>
     </form>
