@@ -7,7 +7,7 @@ use App\Models\UnverifiedEmail;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
+use App\Services\QuestMail;
 use Illuminate\Support\Str;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
@@ -16,7 +16,7 @@ use Illuminate\Http\Request;
 
 class AuthController extends ApiController
 {
-    private const EMAIL_CODE_MINUTES = 15;
+    private const EMAIL_CODE_MINUTES = 40;
 
     
     public function login(Request $request)
@@ -275,8 +275,7 @@ class AuthController extends ApiController
     private function sendEmailCode(string $email, string $subject): void
     {
         try {
-            $from = config('mail.from');
-            DB::transaction(function () use ($email, $subject, $from) {
+            DB::transaction(function () use ($email, $subject) {
                 $verification = new UnverifiedEmail;
                 $verification->email = $email;
                 $verification->code = random_int(1000, 9999);
@@ -284,18 +283,11 @@ class AuthController extends ApiController
                     throw new \RuntimeException('Email code could not be stored.');
                 }
 
-                $mailer = Mail::mailer();
-                $mailer->raw(
-                    'Код: ' . $verification->code . "\nКод действует " . self::EMAIL_CODE_MINUTES . ' минут.',
-                    static fn ($message) => $message
-                        ->from($from['address'], $from['name'])
-                        ->returnPath($from['address'])
-                        ->to($email)
-                        ->subject($subject . ' · ' . $from['name'])
+                app(QuestMail::class)->send(
+                    $email,
+                    $subject . ' · ' . config('mail.from.name'),
+                    'Код: ' . $verification->code . "\nКод действует " . self::EMAIL_CODE_MINUTES . ' минут.'
                 );
-                if ($mailer->failures()) {
-                    throw new \RuntimeException('Mail transport rejected the recipient.');
-                }
             });
         } catch (\Throwable $e) {
             Log::warning('Authentication email delivery failed', ['exception' => get_class($e), 'code' => $e->getCode()]);

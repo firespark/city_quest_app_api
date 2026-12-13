@@ -42,7 +42,7 @@ Route::group(['namespace' => 'App\Http\Controllers\Api',], function () {
 
     Route::group(['middleware' => [\App\Http\Middleware\EnsureQuestIsVisible::class]], function () {
         Route::get('/games/get/{quest_id}', 'GamesController@get');
-        Route::get('/games/next/{quest_id}', 'GamesController@next');
+        Route::match(['get', 'post'], '/games/next/{quest_id}', 'GamesController@next');
         Route::post('/games/checkAnswer/{quest_id}', 'GamesController@checkAnswer');
         Route::post('/games/checkFinishAnswer/{quest_id}', 'GamesController@checkFinishAnswer');
         Route::get('/games/getHint/{quest_id}', 'GamesController@getHint');

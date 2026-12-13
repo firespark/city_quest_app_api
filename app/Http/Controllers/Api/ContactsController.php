@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers\Api;
 
-use Mail;
-use App\Http\Controllers\Controller;
+use App\Services\QuestMail;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 
 
@@ -12,7 +12,7 @@ class ContactsController extends ApiController
 {
     
     
-    public function send(Request $request)
+    public function send(Request $request, QuestMail $mail)
     {
         $name = $request->get('name');
         $email = $request->get('email');
@@ -25,15 +25,15 @@ class ContactsController extends ApiController
             $send_message .= 'Email: ' . $email . '<br>';
             $send_message .= 'Сообщение: ' . $message . '<br>';
 
-            Mail::send([], [], function($message) use ($send_message)
-            {
-                $message->to(env('MAIL_TO_ADDRESS'));
-                $message->subject('Гагара тур приложение. Сообщение');
-                $message->setBody($send_message, 'text/html');
-            });
-            
-            $this->response->setData(['message' => 'Сообщение отправлено']);
-            $this->response->toggleSuccess();
+            try {
+                $mail->send((string) config('mail.contacts_to'), 'Гагара тур приложение. Сообщение', $send_message, 'text/html');
+                $this->response->setData(['message' => 'Сообщение отправлено']);
+                $this->response->toggleSuccess();
+            } catch (\Throwable $e) {
+                Log::warning('Contact email delivery failed', ['exception' => get_class($e), 'code' => $e->getCode()]);
+                $this->response->setStatus(500);
+                $this->response->setError('Не удалось отправить сообщение. Попробуй позже.');
+            }
         }
         else 
         {

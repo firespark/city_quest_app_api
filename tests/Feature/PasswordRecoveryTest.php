@@ -23,6 +23,7 @@ class PasswordRecoveryTest extends TestCase
             'database.connections.sqlite' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
             'mail.default' => 'array',
             'mail.from' => ['address' => 'quest@example.test', 'name' => 'Гагара Квест'],
+            'mail.contacts_to' => 'contacts@example.test',
         ]);
         DB::purge('sqlite');
         Schema::create('users', function (Blueprint $table) {
@@ -67,7 +68,9 @@ class PasswordRecoveryTest extends TestCase
         $this->assertSame(['quest@example.test' => 'Гагара Квест'], $messages->first()->getFrom());
         $this->assertSame('quest@example.test', $messages->first()->getReturnPath());
         $this->assertStringContainsString((string) $code, $messages->first()->getBody());
+        $this->assertStringContainsString('Код действует 40 минут.', $messages->first()->getBody());
 
+        DB::table('unverified_emails')->where('email', self::EMAIL)->update(['created_at' => now()->subMinutes(39)]);
         $this->authRequest('checkCode', ['email' => self::EMAIL, 'code' => (string) $code])->assertJsonPath('success', 1);
         $body = ['email' => self::EMAIL, 'code' => (string) $code, 'password' => 'new-password'];
         $this->authRequest('changePassword', $body)->assertJsonPath('success', 1);
@@ -81,7 +84,7 @@ class PasswordRecoveryTest extends TestCase
     {
         DB::table('unverified_emails')->insert(['email' => self::EMAIL, 'code' => 3142, 'created_at' => now()]);
         $mailer = Mockery::mock(Mailer::class);
-        $mailer->shouldReceive('raw')->once()->andThrow(new \Swift_TransportException('SMTP failed'));
+        $mailer->shouldReceive('send')->once()->andThrow(new \Swift_TransportException('SMTP failed'));
         Mail::shouldReceive('mailer')->once()->andReturn($mailer);
 
         $this->authRequest('sendPasswordReset', ['email' => self::EMAIL])
@@ -94,7 +97,7 @@ class PasswordRecoveryTest extends TestCase
     public function test_a_rejected_registration_email_does_not_leave_a_working_code(): void
     {
         $mailer = Mockery::mock(Mailer::class);
-        $mailer->shouldReceive('raw')->once();
+        $mailer->shouldReceive('send')->once();
         $mailer->shouldReceive('failures')->once()->andReturn(['signup@example.test']);
         Mail::shouldReceive('mailer')->once()->andReturn($mailer);
 
@@ -118,10 +121,30 @@ class PasswordRecoveryTest extends TestCase
         $this->assertDatabaseHas('users', ['email' => $email, 'active' => true]);
     }
 
+    public function test_contact_and_both_auth_emails_use_the_same_configured_sender(): void
+    {
+        $this->postJson('/api/contacts/send', [
+            'name' => 'Tester', 'email' => 'test@example.test', 'message' => 'Test message',
+        ])->assertJsonPath('success', 1);
+        $this->authRequest('sendCode', ['email' => 'signup@example.test'])->assertJsonPath('success', 1);
+        $this->authRequest('sendPasswordReset', ['email' => self::EMAIL])->assertJsonPath('success', 1);
+
+        $messages = Mail::mailer()->getSwiftMailer()->getTransport()->messages();
+        $this->assertCount(3, $messages);
+        foreach ($messages as $message) {
+            $this->assertSame(['quest@example.test' => 'Гагара Квест'], $message->getFrom());
+            $this->assertSame('quest@example.test', $message->getReturnPath());
+        }
+        $this->assertSame('text/html', $messages[0]->getContentType());
+        $this->assertSame('text/plain', $messages[1]->getContentType());
+        $this->assertSame('text/plain', $messages[2]->getContentType());
+    }
+
     public function test_expired_codes_and_blocked_accounts_cannot_reset_a_password(): void
     {
-        DB::table('unverified_emails')->insert(['email' => self::EMAIL, 'code' => 3142, 'created_at' => now()->subMinutes(16)]);
+        DB::table('unverified_emails')->insert(['email' => self::EMAIL, 'code' => 3142, 'created_at' => now()->subMinutes(41)]);
         $body = ['email' => self::EMAIL, 'code' => '3142', 'password' => 'new-password'];
+        $this->authRequest('checkCode', $body)->assertJsonPath('success', 0);
         $this->authRequest('changePassword', $body)->assertJsonPath('success', 0);
 
         DB::table('unverified_emails')->update(['created_at' => now()]);

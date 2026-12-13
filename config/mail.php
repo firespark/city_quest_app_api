@@ -14,6 +14,7 @@ return [
     */
 
     'default' => env('MAIL_MAILER', 'smtp'),
+    'contacts_to' => env('MAIL_TO_ADDRESS'),
 
     /*
     |--------------------------------------------------------------------------

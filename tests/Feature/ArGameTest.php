@@ -191,9 +191,10 @@ class ArGameTest extends TestCase
         $this->enableFinishQuestion();
         DB::table('cities')->insert(['id' => 1, 'title' => 'Test city']);
         DB::table('quests')->update(['city_id' => 1]);
+        DB::table('sights')->where('step', 2)->update(['step' => 24]);
         DB::table('games')->update(['step' => 1, 'status' => 2, 'format_id' => 2]);
         $this->withToken('ar-test-user')->getJson('/api/games/next/1')
-            ->assertJsonPath('data.step', 2)->assertJsonPath('data.finish', false)
+            ->assertJsonPath('data.step', 24)->assertJsonPath('data.finish', false)
             ->assertJsonPath('data.finish_question', null);
         $this->getJson('/api/quests/all/1')->assertJsonPath('data.0.status', 'in_progress');
         foreach (app('router')->getRoutes() as $route) $route->controller = null;
@@ -201,11 +202,16 @@ class ArGameTest extends TestCase
             ->assertJsonPath('status', 403);
         $this->assertEquals(0, Game::find(1)->finished);
 
-        foreach (['/api/games/next/1', '/api/games/get/1'] as $path) {
+        $this->postJson('/api/games/next/1', ['step' => 1])
+            ->assertJsonPath('status', 409);
+        $this->assertEquals(0, Game::find(1)->finished);
+
+        foreach (['POST', 'POST', 'GET'] as $method) {
             foreach (app('router')->getRoutes() as $route) $route->controller = null;
-            $response = $this->getJson($path)
+            $path = $method === 'POST' ? '/api/games/next/1' : '/api/games/get/1';
+            $response = $this->json($method, $path, ['step' => 24])
                 ->assertJsonPath('success', 1)
-                ->assertJsonPath('data.step', 2)
+                ->assertJsonPath('data.step', 24)
                 ->assertJsonPath('data.finish', true)
                 ->assertJsonPath('data.finish_question', null)
                 ->assertJsonPath('data.finish_content', null)
@@ -215,6 +221,14 @@ class ArGameTest extends TestCase
         $this->assertEquals(1, Game::find(1)->finished);
         foreach (app('router')->getRoutes() as $route) $route->controller = null;
         $this->getJson('/api/quests/all/1')->assertJsonPath('data.0.status', 'finished');
+    }
+
+    public function test_a_client_using_get_can_still_finish_the_tour(): void
+    {
+        DB::table('games')->update(['step' => 2, 'status' => 2, 'format_id' => 2]);
+        $this->withToken('ar-test-user')->getJson('/api/games/next/1')
+            ->assertJsonPath('data.finish', true);
+        $this->assertEquals(1, Game::find(1)->finished);
     }
 
     public function test_skipping_the_last_sight_task_does_not_skip_the_finish_question(): void

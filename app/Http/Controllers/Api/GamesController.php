@@ -64,55 +64,59 @@ class GamesController extends ApiController
 
     public function next(Request $request, $quest_id)
     {
-
         $user_id = User::autoriseUserByToken($request);
-
-        if ($user_id) {
-            $game = Game::where('user_id', $user_id)
-                ->where('quest_id', $quest_id)
-                ->first();
-            if (!empty($game)) {
-                if ($game->clampStep()) {
-                    $this->response->setStatus(409);
-                    $this->response->setError('Маршрут изменился. Перезагрузи приложение, чтобы продолжить с последней доступной достопримечательности.');
-                    return $this->response->responseData();
-                }
-
-                if ($game->status == 2) {
-
-                    $atLastSight = $game->is_finish($quest_id, $game->step, $game->status);
-                    if ($atLastSight && (int) $game->format_id === 2 && !$game->finished) {
-                        $game->finished = 1;
-                        $game->save();
-                    } elseif (!$atLastSight) {
-                        if ($game->format_id == 2) {
-                            $game->step = Sight::where('quest_id', $quest_id)->where('step', '>', $game->step)
-                                ->orderBy('step')->value('step') ?? $game->step;
-                            $game->status = 2;
-
-                            $game->save();
-                        } else {
-                            $game->updateStatus();
-                        }
-                    }
-
-
-                    $data = $game->getData($quest_id, $user_id, null, $atLastSight);
-
-                    $this->response->setData($data);
-                    $this->response->toggleSuccess();
-                } else {
-                    $this->response->setStatus(403);
-                }
-            } else {
-                $this->response->setStatus(404);
-            }
-        } else {
+        if (!$user_id) {
             $this->response->setStatus(401);
+            return $this->response->responseData();
         }
 
-        return $this->response->responseData();
+        return DB::transaction(function () use ($request, $quest_id, $user_id) {
+            $game = Game::where('user_id', $user_id)
+                ->where('quest_id', $quest_id)
+                ->lockForUpdate()
+                ->first();
+            if (!$game) {
+                $this->response->setStatus(404);
+                return $this->response->responseData();
+            }
+            if ($game->clampStep()) {
+                $this->response->setStatus(409);
+                $this->response->setError('Маршрут изменился. Перезагрузи приложение, чтобы продолжить с последней доступной достопримечательности.');
+                return $this->response->responseData();
+            }
+            if ((int) $game->status !== 2) {
+                $this->response->setStatus(403);
+                return $this->response->responseData();
+            }
 
+            $isTour = (int) $game->format_id === 2;
+            $atLastSight = $game->is_finish($quest_id, $game->step, $game->status);
+            if ($request->isMethod('post')
+                && (!$isTour || !$atLastSight || filter_var($request->input('step'), FILTER_VALIDATE_INT) !== (int) $game->step)) {
+                $this->response->setStatus(409);
+                $this->response->setError('Заверши экскурсию с последней доступной точки маршрута.');
+                return $this->response->responseData();
+            }
+
+            if ($isTour) {
+                if ($atLastSight) {
+                    if (!$game->finished) {
+                        $game->finished = 1;
+                        $game->save();
+                    }
+                } else {
+                    $game->step = Sight::where('quest_id', $quest_id)->where('step', '>', $game->step)
+                        ->orderBy('step')->value('step') ?? $game->step;
+                    $game->save();
+                }
+            } elseif (!$atLastSight) {
+                $game->updateStatus();
+            }
+
+            $this->response->setData($game->getData($quest_id, $user_id, null, $atLastSight));
+            $this->response->toggleSuccess();
+            return $this->response->responseData();
+        });
     }
 
     public function checkAnswer(Request $request, $quest_id)

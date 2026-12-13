@@ -183,6 +183,10 @@ class QuestAccessTest extends TestCase
         $this->assertSame([2], array_column($purchased->json('data'), 'id'));
 
         $this->put(route('admin.users.update', 61), [
+            'name' => 'Test user', 'role' => 0, 'quests' => [53],
+        ])->assertSessionHasErrors('quests.0');
+
+        $this->put(route('admin.users.update', 61), [
             'name' => 'Test user', 'role' => 0,
         ])->assertRedirect($url);
         $this->assertDatabaseMissing('user_quests', ['user_id' => 61, 'quest_id' => 2]);
@@ -222,7 +226,7 @@ class QuestAccessTest extends TestCase
                 $path = '/games/' . $action . '/999999' . ($action === 'getLevel' ? '/1' : '');
                 $this->requestAs($userId, 'GET', $path)->assertJsonPath('success', 0)->assertJsonPath('status', 404);
             }
-            foreach (['checkAnswer', 'getSkip', 'setFormat', 'reset', 'buy-extras'] as $action) {
+            foreach (['next', 'checkAnswer', 'getSkip', 'setFormat', 'reset', 'buy-extras'] as $action) {
                 $this->requestAs($userId, 'POST', '/games/' . $action . '/999999', [
                     'user_id' => 61, 'email' => 'fireleit@gmail.com', 'format_id' => 2,
                     'quest_answer' => ['word'], 'answer_number' => 2,
